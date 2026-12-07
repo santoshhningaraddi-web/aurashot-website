@@ -1,0 +1,16 @@
+{
+  "name": "aurashot-smart-event-platform",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AuraShot - Smart Event Photo-Sharing Platform with Live DSLR Upload Agent & AI Face Matching",
+  "scripts": {
+    "install:all": "npm --prefix backend install && npm --prefix ai-service install && npm --prefix dslr-agent install && npm --prefix frontend install",
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:ai": "npm --prefix ai-service run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "serve:frontend": "npm --prefix frontend run serve",
+    "dev:agent": "npm --prefix dslr-agent start",
+    "build:frontend": "npm --prefix frontend run build",
+    "test:backend": "npm --prefix backend test"
+  }
+}
