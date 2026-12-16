@@ -4,6 +4,8 @@
   "private": true,
   "description": "AuraShot - Smart Event Photo-Sharing Platform with Live DSLR Upload Agent & AI Face Matching",
   "scripts": {
+    "start": "node scripts/start-dev.mjs",
+    "dev": "node scripts/start-dev.mjs",
     "install:all": "npm --prefix backend install && npm --prefix ai-service install && npm --prefix dslr-agent install && npm --prefix frontend install",
     "dev:backend": "npm --prefix backend run dev",
     "dev:ai": "npm --prefix ai-service run dev",

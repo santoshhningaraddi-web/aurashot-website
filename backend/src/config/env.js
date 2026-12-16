@@ -22,9 +22,12 @@ export const env = {
   nodeEnv: cleanEnv(process.env.NODE_ENV, 'development'),
   clientUrl: cleanEnv(process.env.CLIENT_URL, 'http://localhost:5173'),
   mongodbUri: cleanEnv(process.env.MONGODB_URI, 'mongodb://127.0.0.1:27017/aurashot'),
+  mongodbDataDir: cleanEnv(process.env.MONGODB_DATA_DIR),
   useMemoryDb: process.env.USE_MEMORY_DB === 'true',
   jwtSecret: cleanEnv(process.env.JWT_SECRET, 'aurashot_dev_jwt_secret_change_in_production_2026'),
   jwtExpiresIn: cleanEnv(process.env.JWT_EXPIRES_IN, '7d'),
+  adminSetupKey: cleanEnv(process.env.ADMIN_SETUP_KEY),
+  adminOwnerEmail: cleanEnv(process.env.ADMIN_OWNER_EMAIL).toLowerCase(),
   mediaSigningSecret: cleanEnv(
     process.env.MEDIA_SIGNING_SECRET,
     'aurashot_dev_media_hmac_secret_change_in_production'

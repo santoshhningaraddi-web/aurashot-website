@@ -69,18 +69,30 @@ describe('LAN Network & QR URL Resolution', () => {
     process.env.SMTP_PASS = '';
     app = createApp();
 
-    const otpReq = await request(app).post('/api/auth/register/request-otp').send({
+    // Event Guest accounts cannot be registered as photographer; verify photographer registration is rejected
+    const badPhotoOtp = await request(app).post('/api/auth/register/request-otp').send({
       name: 'Network Test Studio',
       email: 'netstudio@test.in',
       password: 'Password123',
       role: 'photographer',
       channel: 'email',
     });
-    const pRes = await request(app).post('/api/auth/register/verify-otp').send({
-      challengeId: otpReq.body.challengeId,
-      otp: smtp.sent.at(-1),
+    expect(badPhotoOtp.status).toBe(400);
+
+    // Create Admin account for event creation test
+    const adminHash = await User.hashPassword('Admin@1234');
+    await User.create({
+      name: 'Network Test Admin',
+      email: 'admin@nettest.in',
+      passwordHash: adminHash,
+      role: 'admin',
+      emailVerified: true,
     });
-    photographerToken = pRes.body.token;
+    const adminLogin = await request(app).post('/api/auth/login').send({
+      email: 'admin@nettest.in',
+      password: 'Admin@1234',
+    });
+    photographerToken = adminLogin.body.token;
 
     const evRes = await request(app)
       .post('/api/events')

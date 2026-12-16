@@ -6,7 +6,7 @@ const eventSchema = new mongoose.Schema(
     slug: { type: String, required: true, unique: true, lowercase: true, trim: true },
     category: {
       type: String,
-      enum: ['wedding', 'birthday', 'reception', 'family', 'college', 'corporate', 'other'],
+      enum: ['wedding', 'birthday', 'reception', 'family', 'portraits', 'college', 'corporate', 'other'],
       default: 'wedding',
       index: true,
     },

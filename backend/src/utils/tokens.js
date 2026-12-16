@@ -2,16 +2,17 @@ import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
 
-export function signJwt(user) {
+export function signJwt(user, options = {}) {
   return jwt.sign(
     {
       sub: user._id.toString(),
       role: user.role,
       email: user.email,
       name: user.name,
+      scope: options.scope || 'full',
     },
     env.jwtSecret,
-    { expiresIn: env.jwtExpiresIn }
+    { expiresIn: options.expiresIn || env.jwtExpiresIn }
   );
 }
 

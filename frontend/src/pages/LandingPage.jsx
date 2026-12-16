@@ -17,6 +17,13 @@ import {
   Heart,
   ScanFace,
   Lock,
+  Aperture,
+  X,
+  ZoomIn,
+  ZoomOut,
+  ChevronLeft,
+  ChevronRight,
+  LayoutDashboard,
 } from 'lucide-react';
 import { api, resolveMediaUrl, createSocketConnection } from '../api/client';
 import { useAuth } from '../context/AuthContext';
@@ -71,10 +78,85 @@ const CATEGORY_FALLBACK_IMAGES = {
   wedding: '/images/promo-wedding.webp',
   birthday: '/images/promo-birthday.webp',
   reception: '/images/promo-reception.webp',
+  portraits: '/images/portfolio-photographer.webp',
   college: '/images/promo-event.webp',
   corporate: '/images/promo-event.webp',
   family: '/images/promo-wedding.webp',
 };
+
+const GALLERY_FILTER_TABS = [
+  { id: 'all', label: 'All Moments' },
+  { id: 'wedding', label: 'Wedding' },
+  { id: 'birthday', label: 'Birthday' },
+  { id: 'family', label: 'Family' },
+  { id: 'events', label: 'Events' },
+  { id: 'portraits', label: 'Portraits' },
+];
+
+const CURATED_GALLERY = [
+  {
+    id: 'curated-wedding-1',
+    title: 'Golden Hour Royal Vows',
+    category: 'wedding',
+    categoryLabel: 'Wedding',
+    camera: 'Canon EOS R5 • 50mm f/1.2',
+    location: 'Udaipur Palace Courtyard',
+    image: '/images/hero-wedding.webp',
+  },
+  {
+    id: 'curated-wedding-2',
+    title: 'Bridal Veil & Mandap Glow',
+    category: 'wedding',
+    categoryLabel: 'Wedding',
+    camera: 'Sony A7R V • 85mm f/1.4',
+    location: 'Jaipur Heritage Haveli',
+    image: '/images/promo-wedding.webp',
+  },
+  {
+    id: 'curated-birthday-1',
+    title: 'Candlelight Sparkler Celebration',
+    category: 'birthday',
+    categoryLabel: 'Birthday',
+    camera: 'Nikon Z8 • 35mm f/1.4',
+    location: 'Mumbai Sky Lounge',
+    image: '/images/promo-birthday.webp',
+  },
+  {
+    id: 'curated-family-1',
+    title: 'Three Generations Ballroom Toast',
+    category: 'family',
+    categoryLabel: 'Family',
+    camera: 'Canon EOS R6 II • 24-70mm f/2.8',
+    location: 'New Delhi Grand Pavilion',
+    image: '/images/promo-reception.webp',
+  },
+  {
+    id: 'curated-events-1',
+    title: 'Live Spotlight Stage Gala',
+    category: 'events',
+    categoryLabel: 'Events',
+    camera: 'Sony A9 III • 70-200mm f/2.8',
+    location: 'Bengaluru Convention Dome',
+    image: '/images/promo-event.webp',
+  },
+  {
+    id: 'curated-portraits-1',
+    title: 'Editorial Lens & Studio Portrait',
+    category: 'portraits',
+    categoryLabel: 'Portraits',
+    camera: 'Hasselblad X2D • 90mm f/2.5',
+    location: 'AuraShot Signature Studio',
+    image: '/images/portfolio-photographer.webp',
+  },
+];
+
+function matchesGalleryTab(categoryValue, tabId) {
+  if (tabId === 'all') return true;
+  if (tabId === 'events') {
+    return ['reception', 'college', 'corporate', 'other', 'events'].includes(categoryValue);
+  }
+  return categoryValue === tabId;
+}
 
 const PORTFOLIO_SHOWCASE = [
   {
@@ -98,6 +180,9 @@ export default function LandingPage() {
   const { user } = useAuth();
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [activeCategory, setActiveCategory] = useState('all');
+  const [lightboxIdx, setLightboxIdx] = useState(-1);
+  const [lightboxZoom, setLightboxZoom] = useState(false);
 
   useEffect(() => {
     api
@@ -132,6 +217,15 @@ export default function LandingPage() {
     return () => socket.disconnect();
   }, []);
 
+  const filteredCuratedPhotos = CURATED_GALLERY.filter((item) =>
+    matchesGalleryTab(item.category, activeCategory)
+  );
+  const filteredLiveEvents = events.filter((ev) => matchesGalleryTab(ev.category, activeCategory));
+  const activeLightboxPhoto =
+    lightboxIdx >= 0 && lightboxIdx < filteredCuratedPhotos.length
+      ? filteredCuratedPhotos[lightboxIdx]
+      : null;
+
   const firstLiveGalleryPath =
     events.length > 0
       ? events[0].accessMode === 'pin_protected'
@@ -141,34 +235,47 @@ export default function LandingPage() {
 
   return (
     <div className="min-h-screen bg-[#FAF8F5]">
-      {/* 1. Full-Width Wedding Photography Hero Banner */}
-      <section className="relative min-h-[640px] overflow-hidden bg-[#121110] text-[#FAF8F5] lg:min-h-[700px]">
+      {/* 1. Full-Screen Cinematic Camera-Themed Hero Section */}
+      <section className="relative flex min-h-[calc(100vh-4rem)] items-center overflow-hidden bg-[#121110] text-[#FAF8F5]">
         <img
-          src="/images/hero-wedding.webp"
-          alt="Royal wedding golden hour photography"
-          className="animate-ken-burns absolute inset-0 h-full w-full object-cover object-center"
+          src="/images/bg-camera.webp"
+          alt="Cinematic 3D DSLR camera and floating gallery frames"
+          className="animate-ken-burns absolute inset-0 h-full w-full object-cover object-center opacity-95"
         />
-        {/* Luxury editorial dark + champagne gradient overlays */}
-        <div className="absolute inset-0 bg-gradient-to-r from-[#0E0D0C]/92 via-[#141413]/75 to-[#141413]/55" />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#121110] via-transparent to-black/35" />
+        {/* Luxury editorial dark + champagne gradient overlays preserving crisp 3D camera highlights */}
+        <div className="absolute inset-0 bg-gradient-to-r from-[#090908]/88 via-[#121110]/45 to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#121110]/90 via-transparent to-black/30" />
 
-        <div className="relative mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8 lg:py-24">
+        {/* Subtle Animated Camera Aperture Halo & Viewfinder Guides */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-24 top-1/2 hidden h-[520px] w-[520px] -translate-y-1/2 rounded-full border border-[#C9A24D]/20 lg:block"
+        >
+          <div className="animate-aperture-spin absolute inset-6 rounded-full border border-dashed border-[#E6CC8F]/25" />
+          <div className="absolute inset-20 rounded-full border border-[#C9A24D]/15" />
+        </div>
+
+        <div className="relative mx-auto w-full max-w-7xl px-4 py-14 sm:px-6 sm:py-20 lg:px-8 lg:py-24">
           <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12">
             <div className="lg:col-span-7">
-              <div className="inline-flex items-center gap-2 rounded-full border border-[#C9A24D]/50 bg-black/45 px-4 py-1.5 text-xs font-semibold uppercase tracking-widest text-[#E6CC8F] backdrop-blur-md">
-                <Sparkles className="h-3.5 w-3.5" />
-                Live DSLR Delivery • AI Face Discovery
+              <div className="inline-flex items-center gap-2 rounded-full border border-[#C9A24D]/55 bg-black/55 px-4 py-1.5 text-xs font-semibold uppercase tracking-[0.22em] text-[#E6CC8F] backdrop-blur-md">
+                <Aperture className="animate-aperture-spin h-3.5 w-3.5 text-[#C9A24D]" />
+                Cinematic Studio &amp; Live DSLR Platform
               </div>
 
-              <h1 className="mt-5 font-display text-4xl font-bold leading-[1.1] tracking-tight sm:text-5xl lg:text-6xl">
-                Every Wedding &amp; Event Memory,{' '}
-                <span className="italic text-[#E6CC8F]">Delivered Before the Night Ends.</span>
+              <p className="mt-5 font-display text-4xl font-bold tracking-[0.18em] text-[#E6CC8F] sm:text-5xl lg:text-6xl">
+                AURASHOT
+              </p>
+
+              <h1 className="mt-2 font-display text-3xl font-bold leading-[1.12] tracking-tight text-white sm:text-5xl lg:text-[3.4rem]">
+                Capture Every Moment.{' '}
+                <span className="italic text-[#E6CC8F]">Keep It Forever.</span>
               </h1>
 
               <p className="mt-5 max-w-2xl text-base leading-relaxed text-[#FAF8F5]/85 sm:text-lg">
-                Connect your DSLR camera to your laptop, stream photographs automatically to branded
-                QR event galleries, and let every guest discover their personal portraits via
-                consent-first AI selfie matching and one-tap WhatsApp sharing.
+                Connect your DSLR camera directly to branded QR galleries, organize wedding and
+                portrait collections effortlessly, and empower guests with private AI selfie
+                matching and instant high-resolution downloads.
               </p>
 
               {/* Clear Call-to-Action Buttons */}
@@ -181,12 +288,29 @@ export default function LandingPage() {
                   Find My Photos
                 </Link>
 
-                {user?.role === 'photographer' || user?.role === 'admin' ? (
+                {user?.role === 'guest' ? (
+                  <Link
+                    to="/dashboard"
+                    className="inline-flex items-center gap-2 rounded-2xl border border-white/30 bg-white/10 px-6 py-3.5 text-sm font-bold text-white backdrop-blur-md transition hover:bg-white/20"
+                  >
+                    <LayoutDashboard className="h-4 w-4 text-[#E6CC8F]" />
+                    My Dashboard
+                  </Link>
+                ) : user?.role === 'admin' ||
+                  (user?.role === 'photographer' && user?.approvalStatus === 'approved') ? (
                   <Link
                     to="/studio"
                     className="inline-flex items-center gap-2 rounded-2xl border border-white/30 bg-white/10 px-6 py-3.5 text-sm font-bold text-white backdrop-blur-md transition hover:bg-white/20"
                   >
                     Open Studio
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
+                ) : user?.role === 'photographer' ? (
+                  <Link
+                    to="/photographer/status"
+                    className="inline-flex items-center gap-2 rounded-2xl border border-white/30 bg-white/10 px-6 py-3.5 text-sm font-bold text-white backdrop-blur-md transition hover:bg-white/20"
+                  >
+                    Application Status
                     <ArrowRight className="h-4 w-4" />
                   </Link>
                 ) : (
@@ -200,10 +324,11 @@ export default function LandingPage() {
                 )}
 
                 <a
-                  href="#live-events"
+                  href="#curated-gallery"
                   className="inline-flex items-center gap-2 rounded-2xl border border-white/25 bg-black/40 px-5 py-3.5 text-sm font-semibold text-white backdrop-blur-md transition hover:bg-white/15"
                 >
-                  Explore Events
+                  <Images className="h-4 w-4 text-[#C9A24D]" />
+                  Studio Gallery
                 </a>
 
                 {events.length > 0 && (
@@ -212,7 +337,7 @@ export default function LandingPage() {
                     className="inline-flex items-center gap-2 rounded-2xl border border-[#C9A24D]/45 bg-black/45 px-5 py-3.5 text-sm font-semibold text-[#E6CC8F] backdrop-blur-md transition hover:bg-[#C9A24D]/20"
                   >
                     <Eye className="h-4 w-4" />
-                    View Gallery
+                    Live Gallery
                   </Link>
                 )}
               </div>
@@ -363,7 +488,83 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* 4. Featured Events Section with Rich Photo Cards */}
+      {/* 4. Curated Photography Gallery & Interactive Category Showcase */}
+      <section id="curated-gallery" className="mx-auto max-w-7xl px-4 pt-16 sm:px-6 lg:px-8">
+        <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#C9A24D]">
+              Curated Studio Showcase
+            </p>
+            <h2 className="mt-1 font-display text-3xl font-bold text-[#141413] sm:text-4xl">
+              Cinematic Photography Gallery
+            </h2>
+          </div>
+          <div className="flex flex-wrap gap-2" role="tablist" aria-label="Photography categories">
+            {GALLERY_FILTER_TABS.map((tab) => {
+              const active = activeCategory === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => {
+                    setActiveCategory(tab.id);
+                    setLightboxIdx(-1);
+                  }}
+                  className={`rounded-full px-4 py-2 text-xs font-bold transition ${
+                    active
+                      ? 'bg-[#141413] text-[#E6CC8F] shadow-md'
+                      : 'border border-[#141413]/15 bg-white text-[#141413] hover:border-[#C9A24D]'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {filteredCuratedPhotos.map((shot, idx) => (
+            <button
+              key={shot.id}
+              type="button"
+              onClick={() => {
+                setLightboxIdx(idx);
+                setLightboxZoom(false);
+              }}
+              className="group relative h-72 overflow-hidden rounded-3xl border border-[#141413]/10 bg-[#141413] text-left shadow-md transition duration-300 hover:-translate-y-1.5 hover:shadow-2xl"
+            >
+              <img
+                src={shot.image}
+                alt={shot.title}
+                loading="lazy"
+                className="h-full w-full object-cover transition duration-700 group-hover:scale-110"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-transparent transition group-hover:via-black/30" />
+              <div className="absolute left-4 top-4 flex items-center gap-2">
+                <span className="rounded-full border border-[#C9A24D]/50 bg-black/65 px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-[#E6CC8F] backdrop-blur-sm">
+                  {shot.categoryLabel}
+                </span>
+              </div>
+              <span className="absolute right-4 top-4 rounded-full bg-black/65 p-2 text-white/90 opacity-90 backdrop-blur-sm transition group-hover:bg-[#C9A24D] group-hover:text-[#141413]">
+                <Eye className="h-4 w-4" />
+              </span>
+              <div className="absolute inset-x-5 bottom-5">
+                <p className="font-mono text-[11px] text-[#E6CC8F]">{shot.camera}</p>
+                <h3 className="mt-1 font-display text-xl font-bold text-white">{shot.title}</h3>
+                <p className="mt-1 flex items-center gap-1 text-xs text-white/75">
+                  <MapPin className="h-3 w-3 text-[#C9A24D]" />
+                  {shot.location}
+                </p>
+              </div>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {/* 5. Featured Events Section with Rich Photo Cards */}
       <section id="live-events" className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
@@ -372,14 +573,30 @@ export default function LandingPage() {
             </p>
             <h2 className="mt-1 font-display text-3xl font-bold text-[#141413] sm:text-4xl">
               Live Event Galleries
+              {activeCategory !== 'all' && (
+                <span className="ml-2 text-lg font-medium text-[#C9A24D]">
+                  • {GALLERY_FILTER_TABS.find((t) => t.id === activeCategory)?.label}
+                </span>
+              )}
             </h2>
           </div>
-          <Link
-            to="/auth"
-            className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#141413] hover:text-[#C9A24D]"
-          >
-            Photographer or Admin? Sign in <ArrowRight className="h-4 w-4" />
-          </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            {activeCategory !== 'all' && (
+              <button
+                type="button"
+                onClick={() => setActiveCategory('all')}
+                className="rounded-full border border-[#141413]/15 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#141413] hover:border-[#C9A24D]"
+              >
+                Show All Categories
+              </button>
+            )}
+            <Link
+              to="/admin/login"
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#141413] hover:text-[#C9A24D]"
+            >
+              Admin? Sign in <ArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
         </div>
 
         {loading ? (
@@ -388,17 +605,23 @@ export default function LandingPage() {
               <div key={i} className="h-80 animate-pulse rounded-3xl bg-stone" />
             ))}
           </div>
-        ) : events.length === 0 ? (
+        ) : filteredLiveEvents.length === 0 ? (
           <div className="mt-8 rounded-3xl border border-[#141413]/10 bg-white p-12 text-center">
             <Camera className="mx-auto h-10 w-10 text-[#C9A24D]" />
-            <p className="mt-3 font-display text-xl font-semibold">No public galleries live yet</p>
+            <p className="mt-3 font-display text-xl font-semibold">
+              {events.length === 0
+                ? 'No public galleries live yet'
+                : 'No live galleries in this category yet'}
+            </p>
             <p className="mt-1 text-sm text-[#6D6A64]">
-              Sign in as a Photographer to create your first event gallery.
+              {events.length === 0
+                ? 'Register as an Event Guest to explore upcoming galleries, or sign in as Admin to publish an event.'
+                : 'Switch categories above or view all live events.'}
             </p>
           </div>
         ) : (
           <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {events.map((ev) => {
+            {filteredLiveEvents.map((ev) => {
               const fallbackImg =
                 CATEGORY_FALLBACK_IMAGES[ev.category] || '/images/promo-wedding.webp';
               const coverSrc = ev.coverUrl ? resolveMediaUrl(ev.coverUrl) : fallbackImg;
@@ -561,10 +784,19 @@ export default function LandingPage() {
 
               <div className="mt-8 flex flex-wrap items-center gap-3.5">
                 <Link
-                  to={user?.role === 'photographer' || user?.role === 'admin' ? '/studio' : '/auth?mode=register'}
+                  to={
+                    user?.role === 'admin' ||
+                    (user?.role === 'photographer' &&
+                      !user?.mustChangePassword &&
+                      user?.approvalStatus === 'approved')
+                      ? '/studio'
+                      : user?.role === 'photographer' && user?.mustChangePassword
+                      ? '/photographer/change-password'
+                      : '/photographer/login'
+                  }
                   className="inline-flex items-center gap-2 rounded-2xl bg-[#C9A24D] px-6 py-3.5 text-sm font-bold text-[#141413] shadow-lg transition hover:bg-[#E6CC8F]"
                 >
-                  Get Started as Photographer
+                  Photographer Sign In
                   <ArrowRight className="h-4 w-4" />
                 </Link>
                 <a
@@ -579,6 +811,175 @@ export default function LandingPage() {
           </div>
         </div>
       </section>
+
+      {/* 6. AuraShot Studio Footer */}
+      <footer className="border-t border-[#C9A24D]/25 bg-[#0E0D0C] text-[#FAF8F5]">
+        <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+          <div className="grid grid-cols-1 gap-8 md:grid-cols-12">
+            <div className="md:col-span-5">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#141413] text-[#E6CC8F] ring-1 ring-[#C9A24D]/45">
+                  <Camera className="h-5 w-5" />
+                </span>
+                <div>
+                  <p className="font-display text-xl font-bold tracking-[0.14em] text-[#E6CC8F]">
+                    AURASHOT
+                  </p>
+                  <p className="text-[11px] uppercase tracking-widest text-white/60">
+                    Cinematic Event Photography Studio
+                  </p>
+                </div>
+              </div>
+              <p className="mt-4 max-w-sm text-sm leading-relaxed text-white/75">
+                Capture Every Moment. Keep It Forever. Instant DSLR gallery streaming, QR event
+                sharing, and consent-based AI photo discovery for every celebration.
+              </p>
+            </div>
+
+            <div className="md:col-span-3">
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#C9A24D]">
+                Galleries &amp; Features
+              </p>
+              <ul className="mt-3 space-y-2 text-sm text-white/75">
+                <li>
+                  <a href="#curated-gallery" className="hover:text-[#E6CC8F]">
+                    Photography Showcase
+                  </a>
+                </li>
+                <li>
+                  <a href="#live-events" className="hover:text-[#E6CC8F]">
+                    Live Event Galleries
+                  </a>
+                </li>
+                <li>
+                  <Link to="/face-scanner" className="hover:text-[#E6CC8F]">
+                    AI Selfie Photo Match
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/mobile-camera" className="hover:text-[#E6CC8F]">
+                    Mobile Camera Upload
+                  </Link>
+                </li>
+              </ul>
+            </div>
+
+            <div className="md:col-span-4">
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#C9A24D]">
+                User &amp; Studio Portals
+              </p>
+              <ul className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm text-white/75">
+                <li>
+                  <Link to={user?.role === 'guest' ? '/dashboard' : '/auth'} className="hover:text-[#E6CC8F]">
+                    {user?.role === 'guest' ? 'My Guest Dashboard' : 'Guest Sign In'}
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/auth?mode=register" className="hover:text-[#E6CC8F]">
+                    Guest Registration
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/forgot-password" className="hover:text-[#E6CC8F]">
+                    Forgot Password
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/photographer/login" className="hover:text-[#E6CC8F]">
+                    Photographer Portal
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/admin/login" className="hover:text-[#E6CC8F]">
+                    Admin Console
+                  </Link>
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          <div className="mt-10 flex flex-col items-center justify-between gap-3 border-t border-white/10 pt-6 text-xs text-white/55 sm:flex-row">
+            <p>© {new Date().getFullYear()} AuraShot Photography Studio. All rights reserved.</p>
+            <p className="font-mono text-[#E6CC8F]/80">Capture Every Moment. Keep It Forever.</p>
+          </div>
+        </div>
+      </footer>
+
+      {/* Homepage Showcase Photo Lightbox Modal */}
+      {activeLightboxPhoto && (
+        <div
+          className="fixed inset-0 z-50 flex flex-col bg-black/95 text-white backdrop-blur-md"
+          role="dialog"
+          aria-modal="true"
+          aria-label={activeLightboxPhoto.title}
+        >
+          <div className="flex items-center justify-between border-b border-white/10 px-4 py-3 sm:px-6">
+            <div>
+              <p className="text-sm font-bold text-white">{activeLightboxPhoto.title}</p>
+              <p className="font-mono text-[11px] text-[#E6CC8F]">
+                {activeLightboxPhoto.categoryLabel} • {activeLightboxPhoto.camera}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setLightboxZoom((z) => !z)}
+                className="rounded-xl bg-white/10 p-2 text-white/85 transition hover:bg-white/20"
+                aria-label={lightboxZoom ? 'Zoom out' : 'Zoom in'}
+              >
+                {lightboxZoom ? <ZoomOut className="h-4 w-4" /> : <ZoomIn className="h-4 w-4" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => setLightboxIdx(-1)}
+                className="rounded-xl bg-white/10 p-2 text-white/85 transition hover:bg-white/20"
+                aria-label="Close gallery preview"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+          </div>
+
+          <div className="relative flex flex-1 items-center justify-center overflow-auto p-4 sm:p-8">
+            {lightboxIdx > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setLightboxIdx((i) => Math.max(0, i - 1));
+                  setLightboxZoom(false);
+                }}
+                className="absolute left-3 z-10 rounded-full bg-black/65 p-3 text-white hover:bg-black/90 sm:left-6"
+                aria-label="Previous showcase photo"
+              >
+                <ChevronLeft className="h-6 w-6" />
+              </button>
+            )}
+
+            <img
+              src={activeLightboxPhoto.image}
+              alt={activeLightboxPhoto.title}
+              onClick={() => setLightboxZoom((z) => !z)}
+              className={`max-h-[82vh] rounded-xl object-contain transition-transform duration-300 ${
+                lightboxZoom ? 'scale-150 cursor-zoom-out' : 'max-w-full cursor-zoom-in'
+              }`}
+            />
+
+            {lightboxIdx < filteredCuratedPhotos.length - 1 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setLightboxIdx((i) => Math.min(filteredCuratedPhotos.length - 1, i + 1));
+                  setLightboxZoom(false);
+                }}
+                className="absolute right-3 z-10 rounded-full bg-black/65 p-3 text-white hover:bg-black/90 sm:right-6"
+                aria-label="Next showcase photo"
+              >
+                <ChevronRight className="h-6 w-6" />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

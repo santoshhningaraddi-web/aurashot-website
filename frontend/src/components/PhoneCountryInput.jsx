@@ -39,7 +39,7 @@ export default function PhoneCountryInput({
             ? '+CountryCode Number'
             : selected.placeholder
         }
-        className={`w-full bg-transparent px-3 outline-none ${
+        className={`min-w-0 w-full bg-transparent px-3 outline-none ${
           compact ? 'py-2 text-sm' : 'py-2.5 text-sm'
         }`}
       />

@@ -6,6 +6,8 @@ import { setupSockets } from './sockets/index.js';
 import { ensureDemoSeed } from './utils/seed.js';
 import { getPrimaryLanIp } from './utils/network.js';
 import { getOtpDeliveryStatus } from './services/otpService.js';
+import { User } from './models/User.js';
+import { ensureRuntimeOwnerToken } from './services/adminSetupService.js';
 
 let activeServer = null;
 let activeIo = null;
@@ -33,6 +35,7 @@ async function shutdown(signal) {
 
 process.on('SIGINT', () => shutdown('SIGINT'));
 process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGBREAK', () => shutdown('SIGBREAK'));
 process.on('unhandledRejection', (reason) => {
   console.error('[Server] Unhandled promise rejection:', reason);
 });
@@ -46,6 +49,21 @@ async function bootstrap() {
 
   if (env.useMemoryDb || process.env.AUTO_SEED === 'true') {
     await ensureDemoSeed();
+  }
+
+  const existingAdminCount = await User.countDocuments({ role: 'admin' });
+  const ownerToken = ensureRuntimeOwnerToken(existingAdminCount > 0);
+  if (ownerToken) {
+    console.log('');
+    console.log('============================================================');
+    console.log('[SECURITY] FIRST-TIME ADMIN OWNER SETUP AUTHORIZATION');
+    console.log(`  Owner Setup Token : ${ownerToken}`);
+    if (env.adminOwnerEmail) {
+      console.log(`  Allowed Email     : ${env.adminOwnerEmail}`);
+    }
+    console.log('  Setup URL         : /admin/setup (requires Email OTP verification)');
+    console.log('============================================================');
+    console.log('');
   }
 
   const app = createApp();

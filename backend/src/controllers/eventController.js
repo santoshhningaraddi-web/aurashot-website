@@ -12,11 +12,12 @@ import { getStorageProvider, getSignedAssetUrl } from '../services/storage/index
 import { assertValidImageBuffers } from '../middleware/upload.js';
 import { logActivity } from '../utils/activity.js';
 import { getLanIPv4Addresses, resolvePublicClientOrigin } from '../utils/network.js';
+import { serializePhoto } from '../services/photoPipeline.js';
 
 const createEventSchema = z.object({
   title: z.string().trim().min(2).max(160),
   category: z
-    .enum(['wedding', 'birthday', 'reception', 'family', 'college', 'corporate', 'other'])
+    .enum(['wedding', 'birthday', 'reception', 'family', 'portraits', 'college', 'corporate', 'other'])
     .optional()
     .default('wedding'),
   date: z.string().min(4),
@@ -88,6 +89,13 @@ export async function listEvents(req, res) {
         { title: { $regex: search, $options: 'i' } },
         { location: { $regex: search, $options: 'i' } },
       ];
+    }
+
+    if (req.user?.role === 'photographer' && req.user.mustChangePassword) {
+      return res.status(403).json({
+        error: 'You must change your temporary password before accessing the dashboard.',
+        mustChangePassword: true,
+      });
     }
 
     if (scope === 'scanner' || scope === 'explore' || !req.user || req.user.role === 'guest') {
@@ -527,5 +535,97 @@ export async function verifyEventPin(req, res) {
     });
   } catch (err) {
     return res.status(500).json({ error: err.message || 'PIN verification failed' });
+  }
+}
+
+export async function getGuestDashboardData(req, res) {
+  try {
+    res.set('Cache-Control', 'no-store');
+    const clientOrigin = resolvePublicClientOrigin(req);
+
+    // 1. User's personal AI face-matched collections
+    const profiles = await GuestFaceProfile.find({ userId: req.user._id })
+      .sort({ lastMatchedAt: -1, updatedAt: -1 })
+      .lean();
+
+    const profileEventIds = profiles.map((p) => p.eventId).filter(Boolean);
+    const matchedEventsList = profileEventIds.length
+      ? await Event.find({ _id: { $in: profileEventIds } })
+          .populate('createdBy', 'name studioName')
+          .populate('photographers', 'name studioName')
+      : [];
+    const matchedEventMap = new Map(matchedEventsList.map((e) => [e._id.toString(), e]));
+
+    const allMatchedPhotoIds = profiles.flatMap((p) => p.matchedPhotoIds || []);
+    const matchedPhotosList = allMatchedPhotoIds.length
+      ? await Photo.find({ _id: { $in: allMatchedPhotoIds } }).sort({ createdAt: -1 })
+      : [];
+    const matchedPhotoMap = new Map(matchedPhotosList.map((p) => [p._id.toString(), p]));
+
+    const matchedCollections = [];
+    for (const prof of profiles) {
+      const ev = matchedEventMap.get(String(prof.eventId));
+      if (!ev) continue;
+      const isManager = canManageEvent(req.user, ev);
+      if (ev.status !== 'live' && !isManager) continue;
+
+      const scoreMap = new Map(
+        (prof.matchScores || []).map((s) => [String(s.photoId), s.similarity ?? null])
+      );
+      const photos = (prof.matchedPhotoIds || [])
+        .map((id) => matchedPhotoMap.get(String(id)))
+        .filter((p) => p && String(p.eventId) === ev._id.toString())
+        .map((p) => ({
+          ...serializePhoto(p),
+          similarity: scoreMap.get(p._id.toString()) ?? null,
+        }))
+        .sort((a, b) => (b.similarity ?? 0) - (a.similarity ?? 0));
+
+      matchedCollections.push({
+        event: serializeEvent(ev, isManager, clientOrigin),
+        matchedCount: photos.length,
+        lastMatchedAt: prof.lastMatchedAt || prof.updatedAt,
+        photos,
+      });
+    }
+
+    // 2. Live events & safe highlight previews for public full_gallery events only
+    const liveEvents = await Event.find({ status: 'live' })
+      .populate('createdBy', 'name studioName')
+      .populate('photographers', 'name studioName')
+      .sort({ createdAt: -1, date: -1 })
+      .limit(24);
+
+    const openPublicEventIds = liveEvents
+      .filter((ev) => ev.accessMode === 'public_link' && ev.galleryVisibility === 'full_gallery')
+      .map((ev) => ev._id);
+
+    const openPhotos = openPublicEventIds.length
+      ? await Photo.find({ eventId: { $in: openPublicEventIds } })
+          .sort({ isFeatured: -1, createdAt: -1 })
+          .limit(60)
+      : [];
+
+    const previewByEvent = new Map();
+    for (const photo of openPhotos) {
+      const eid = String(photo.eventId);
+      const bucket = previewByEvent.get(eid) || [];
+      if (bucket.length < 4) {
+        bucket.push(serializePhoto(photo));
+        previewByEvent.set(eid, bucket);
+      }
+    }
+
+    const events = liveEvents.map((ev) => ({
+      ...serializeEvent(ev, canManageEvent(req.user, ev), clientOrigin),
+      previewPhotos: previewByEvent.get(ev._id.toString()) || [],
+    }));
+
+    return res.json({
+      matchedCollections,
+      events,
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message || 'Failed to load guest dashboard' });
   }
 }

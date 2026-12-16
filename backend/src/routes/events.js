@@ -9,6 +9,7 @@ import {
   getEventQrCode,
   accessEventBySlug,
   verifyEventPin,
+  getGuestDashboardData,
 } from '../controllers/eventController.js';
 import { authenticate, optionalAuth, authorize } from '../middleware/auth.js';
 import { uploadPhotoMiddleware } from '../middleware/upload.js';
@@ -18,6 +19,7 @@ const router = Router();
 // Guest / QR public access routes
 router.get('/access/:slug', optionalAuth, accessEventBySlug);
 router.post('/access/:slug/verify-pin', verifyEventPin);
+router.get('/guest/dashboard', authenticate, getGuestDashboardData);
 
 // Authenticated / studio routes
 router.get('/', optionalAuth, listEvents);

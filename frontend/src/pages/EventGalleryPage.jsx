@@ -24,6 +24,7 @@ import toast from 'react-hot-toast';
 import { api, resolveMediaUrl, createSocketConnection } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import PhotoLightbox from '../components/PhotoLightbox';
+import { normalizeImageUpload, triggerBlobDownload, downloadRemoteMedia } from '../utils/mediaHelpers';
 
 export default function EventGalleryPage() {
   const { slug } = useParams();
@@ -267,12 +268,7 @@ export default function EventGalleryPage() {
           params: qrKey ? { k: qrKey } : {},
         }
       );
-      const url = URL.createObjectURL(res.data);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${event.slug}-selected-photos.zip`;
-      a.click();
-      URL.revokeObjectURL(url);
+      triggerBlobDownload(res.data, `${event.slug}-selected-photos.zip`);
       toast.success(`Downloaded ${selectedIds.size} photos as ZIP`);
     } catch (err) {
       toast.error(err.response?.data?.error || 'Bulk download failed');
@@ -452,15 +448,15 @@ export default function EventGalleryPage() {
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="relative">
+          <div className="flex w-full flex-wrap items-center gap-2.5 lg:w-auto">
+            <div className="relative min-w-0 flex-1 sm:flex-initial">
               <Search className="absolute left-3 top-2.5 h-4 w-4 text-[#6D6A64]" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search tags, camera..."
-                className="rounded-xl border border-[#141413]/15 bg-white py-2 pl-9 pr-3 text-xs outline-none focus:border-[#C9A24D]"
+                className="w-full rounded-xl border border-[#141413]/15 bg-white py-2 pl-9 pr-3 text-xs outline-none focus:border-[#C9A24D] sm:w-52"
               />
             </div>
 
@@ -595,9 +591,13 @@ export default function EventGalleryPage() {
                     <div className="flex flex-wrap items-center gap-2.5">
                       <input
                         type="file"
-                        accept="image/jpeg,image/png,image/webp"
-                        onChange={(e) => setSelfieFile(e.target.files?.[0] || null)}
-                        className="text-xs file:mr-3 file:rounded-xl file:border-0 file:bg-stone file:px-3 file:py-2 file:text-xs file:font-semibold"
+                        accept="image/*"
+                        capture="user"
+                        onChange={async (e) => {
+                          const f = e.target.files?.[0];
+                          setSelfieFile(f ? await normalizeImageUpload(f, { maxDimension: 1600, quality: 0.9 }) : null);
+                        }}
+                        className="max-w-full text-xs file:mr-3 file:rounded-xl file:border-0 file:bg-stone file:px-3 file:py-2 file:text-xs file:font-semibold"
                       />
                       <button
                         type="submit"
@@ -667,6 +667,7 @@ export default function EventGalleryPage() {
                       src={resolveMediaUrl(photo.thumbUrl)}
                       alt={photo.originalName}
                       loading={activeTab === 'ai' ? 'eager' : 'lazy'}
+                      decoding="async"
                       onClick={() => setLightboxIndex(idx)}
                       className={`w-full cursor-pointer object-cover transition duration-500 group-hover:scale-[1.03] ${
                         layout === 'grid' ? 'h-full' : 'h-auto'
@@ -706,21 +707,27 @@ export default function EventGalleryPage() {
                       )}
                     </button>
 
-                    {/* Hover Footer */}
-                    <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/80 via-black/30 to-transparent p-3 opacity-0 transition group-hover:opacity-100">
+                    {/* Footer Actions (always accessible on touch devices, hover-reveal on desktop) */}
+                    <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/80 via-black/30 to-transparent p-2.5 opacity-100 transition sm:p-3 sm:opacity-0 sm:group-hover:opacity-100">
                       <span className="truncate text-[11px] font-medium text-white/90">
                         {photo.album}
                       </span>
                       {event.allowGuestDownloads && (
-                        <a
-                          href={resolveMediaUrl(photo.downloadUrl)}
-                          download={photo.originalName}
-                          onClick={(e) => e.stopPropagation()}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            downloadRemoteMedia(
+                              resolveMediaUrl(photo.downloadUrl),
+                              photo.originalName || 'aurashot-photo.jpg'
+                            );
+                          }}
                           className="pointer-events-auto rounded-lg bg-white/90 p-1.5 text-[#141413] hover:bg-[#E6CC8F]"
                           title="Download photo"
+                          aria-label={`Download ${photo.originalName}`}
                         >
                           <Download className="h-3.5 w-3.5" />
-                        </a>
+                        </button>
                       )}
                     </div>
                   </div>
@@ -733,7 +740,7 @@ export default function EventGalleryPage() {
 
       {/* Sticky Bulk Selection Bar */}
       {selectedIds.size > 0 && (
-        <div className="fixed bottom-5 left-1/2 z-40 flex -translate-x-1/2 items-center gap-4 rounded-2xl border border-[#C9A24D]/40 bg-[#141413] px-5 py-3 text-white shadow-2xl">
+        <div className="fixed bottom-4 left-1/2 z-40 flex w-[calc(100%-1.5rem)] max-w-md -translate-x-1/2 flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#C9A24D]/40 bg-[#141413] px-4 py-3 text-white shadow-2xl sm:w-auto sm:px-5">
           <span className="text-xs font-semibold">
             {selectedIds.size} photo{selectedIds.size > 1 ? 's' : ''} selected
           </span>

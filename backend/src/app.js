@@ -3,6 +3,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
 import { env } from './config/env.js';
+import { getDbStatus } from './config/db.js';
 import {
   getLanIPv4Addresses,
   getPrimaryLanIp,
@@ -38,14 +39,19 @@ export function createApp() {
     app.use(morgan('dev'));
   }
 
-  app.get('/health', (_req, res) => {
-    res.json({
-      status: 'ok',
+  const healthHandler = (_req, res) => {
+    const db = getDbStatus();
+    res.status(db.connected ? 200 : 503).json({
+      status: db.connected ? 'ok' : 'degraded',
       service: 'aurashot-backend',
       storageProvider: env.storageProvider,
+      database: db,
       timestamp: new Date().toISOString(),
     });
-  });
+  };
+
+  app.get('/health', healthHandler);
+  app.get('/api/health', healthHandler);
 
   app.get('/api/network-info', (req, res) => {
     const primaryLanIp = getPrimaryLanIp();
@@ -66,10 +72,20 @@ export function createApp() {
   app.use('/api/admin', adminRoutes);
   app.use('/api/media', mediaRoutes);
 
-  // Centralized error handler (including multer validation errors)
+  // Centralized error handler (including multer, validation, and DB errors)
   app.use((err, _req, res, _next) => {
+    if (err?.code === 11000) {
+      return res.status(409).json({
+        error: 'An account or record with these details already exists.',
+      });
+    }
+    if (err?.name === 'ValidationError' || err?.name === 'CastError') {
+      return res.status(400).json({
+        error: err.message || 'Invalid request data',
+      });
+    }
     const status = err.status || (err.code === 'LIMIT_FILE_SIZE' ? 413 : 400);
-    res.status(status).json({
+    return res.status(status).json({
       error: err.message || 'An unexpected server error occurred',
     });
   });

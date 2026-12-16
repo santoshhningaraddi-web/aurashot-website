@@ -7,6 +7,7 @@ import mongoose from 'mongoose';
 import { createApp } from '../src/app.js';
 import { User } from '../src/models/User.js';
 import { OtpChallenge } from '../src/models/OtpChallenge.js';
+import { PasswordResetToken } from '../src/models/PasswordResetToken.js';
 import { ensureDemoSeed } from '../src/utils/seed.js';
 
 function startMockSmtpServer() {
@@ -243,12 +244,20 @@ describe('AuraShot Email OTP & Multi-Country Mobile SMS OTP Suite', () => {
     });
     expect(directRes.status).toBe(400);
 
-    const reqRes = await request(app).post('/api/auth/register/request-otp').send({
+    const badPhotoReq = await request(app).post('/api/auth/register/request-otp').send({
       name: 'Riya Email',
       email: 'riya.email@aurashot.in',
       password: 'Password123',
       role: 'photographer',
-      studioName: 'Royal Lens',
+      channel: 'email',
+    });
+    expect(badPhotoReq.status).toBe(400);
+
+    const reqRes = await request(app).post('/api/auth/register/request-otp').send({
+      name: 'Riya Email',
+      email: 'riya.email@aurashot.in',
+      password: 'Password123',
+      role: 'guest',
       channel: 'email',
     });
     expect(reqRes.status).toBe(201);
@@ -277,7 +286,7 @@ describe('AuraShot Email OTP & Multi-Country Mobile SMS OTP Suite', () => {
     expect(verifyRes.body.token).toBeTruthy();
     expect(verifyRes.body.user.email).toBe('riya.email@aurashot.in');
     expect(verifyRes.body.user.emailVerified).toBe(true);
-    expect(verifyRes.body.user.role).toBe('photographer');
+    expect(verifyRes.body.user.role).toBe('guest');
 
     const dupEmailRes = await request(app).post('/api/auth/register/request-otp').send({
       name: 'Duplicate',
@@ -473,7 +482,7 @@ describe('AuraShot Email OTP & Multi-Country Mobile SMS OTP Suite', () => {
     process.env.OTP_DEV_CONSOLE = 'true';
     process.env.NODE_ENV = 'development';
 
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => { });
     try {
       const devReq = await request(app).post('/api/auth/register/request-otp').send({
         name: 'Self Managed Dev',
@@ -671,10 +680,18 @@ describe('AuraShot Email OTP & Multi-Country Mobile SMS OTP Suite', () => {
     expect(await User.findOne({ email: 'expired.otp@aurashot.in' })).toBeNull();
   });
 
-  it('preserves purpose across login OTP resend and allows password/OTP sign-in for seeded demo accounts', async () => {
+  it('preserves purpose across login OTP resend, blocks photographer login, and gives clear errors for Event Guest mobile auth', async () => {
     await ensureDemoSeed();
+    await User.create({
+      name: 'Vikram Mehta',
+      email: 'admin@aurashot.in',
+      passwordHash: await User.hashPassword('Admin@1234'),
+      role: 'admin',
+      studioName: 'AuraShot HQ',
+      emailVerified: true,
+    });
 
-    // Seeded accounts can sign in via password (email and normalized mobile)
+    // Admin & Guest accounts can sign in via password
     const adminLogin = await request(app).post('/api/auth/login').send({
       email: 'admin@aurashot.in',
       password: 'Admin@1234',
@@ -682,17 +699,49 @@ describe('AuraShot Email OTP & Multi-Country Mobile SMS OTP Suite', () => {
     expect(adminLogin.status).toBe(200);
     expect(adminLogin.body.user.role).toBe('admin');
 
-    const photographerPhoneLogin = await request(app).post('/api/auth/login').send({
-      email: '9820144510',
+    const guestPhoneLogin = await request(app).post('/api/auth/login').send({
+      email: '9820111222',
+      password: 'Guest@1234',
+    });
+    expect(guestPhoneLogin.status).toBe(200);
+    expect(guestPhoneLogin.body.user.role).toBe('guest');
+    expect(guestPhoneLogin.body.user.phone).toBe('+919820111222');
+
+    // Photographers sign in exclusively via Photographer ID + password; OTP login for photographers is blocked
+    const photographerIdLogin = await request(app).post('/api/auth/photographer/login').send({
+      photographerId: 'PHOTO-RIYA01',
       password: 'Photo@1234',
     });
-    expect(photographerPhoneLogin.status).toBe(200);
-    expect(photographerPhoneLogin.body.user.email).toBe('photographer@aurashot.in');
+    expect(photographerIdLogin.status).toBe(200);
+    expect(photographerIdLogin.body.user.role).toBe('photographer');
+    expect(photographerIdLogin.body.mustChangePassword).toBe(false);
 
-    // Seeded photographer can sign in via SMS OTP and resend preserves purpose: 'login'
-    const smsReq = await request(app).post('/api/auth/login/request-otp').send({
+    const photographerOtpBlocked = await request(app).post('/api/auth/login/request-otp').send({
       channel: 'sms',
       phone: '9820144510',
+      countryCode: '+91',
+    });
+    expect(photographerOtpBlocked.status).toBe(403);
+
+    // Clear 404 for unregistered mobile/email and 401 for incorrect password
+    const unregisteredRes = await request(app).post('/api/auth/login').send({
+      email: '+919899990001',
+      password: 'Password123',
+    });
+    expect(unregisteredRes.status).toBe(404);
+    expect(unregisteredRes.body.error).toMatch(/No account found with this mobile number/i);
+
+    const wrongPassRes = await request(app).post('/api/auth/login').send({
+      email: '+919820111222',
+      password: 'WrongPassword123',
+    });
+    expect(wrongPassRes.status).toBe(401);
+    expect(wrongPassRes.body.error).toMatch(/Incorrect password/i);
+
+    // Seeded Event Guest can sign in via SMS OTP and resend preserves purpose: 'login'
+    const smsReq = await request(app).post('/api/auth/login/request-otp').send({
+      channel: 'sms',
+      phone: '9820111222',
       countryCode: '+91',
     });
     expect(smsReq.status).toBe(201);
@@ -716,6 +765,258 @@ describe('AuraShot Email OTP & Multi-Country Mobile SMS OTP Suite', () => {
     });
     expect(smsVerify.status).toBe(200);
     expect(smsVerify.body.token).toBeTruthy();
-    expect(smsVerify.body.user.role).toBe('photographer');
+    expect(smsVerify.body.user.role).toBe('guest');
+    expect(smsVerify.body.user.phone).toBe('+919820111222');
   }, 30000);
+
+  it('handles full Forgot Password & Reset Password lifecycle securely without exposing tokens', async () => {
+    await User.create({
+      name: 'Reset User',
+      email: 'reset.user@aurashot.in',
+      role: 'guest',
+      passwordHash: await User.hashPassword('OldPass@123'),
+    });
+
+    // Invalid email format -> 400
+    const badEmailRes = await request(app)
+      .post('/api/auth/forgot-password')
+      .send({ email: 'not-an-email' });
+    expect(badEmailRes.status).toBe(400);
+
+    // Unregistered email -> 200 generic response without revealing existence or sending email
+    const missingRes = await request(app)
+      .post('/api/auth/forgot-password')
+      .send({ email: 'nobody@aurashot.in' });
+    expect(missingRes.status).toBe(200);
+    expect(smtp.sentEmails.length).toBe(0);
+    expect(await PasswordResetToken.findOne({ email: 'nobody@aurashot.in' })).toBeNull();
+
+    // Registered email -> 200, sends email link, hides raw token from response and DB
+    const reqReset = await request(app)
+      .post('/api/auth/forgot-password')
+      .set('Origin', 'http://localhost:5173')
+      .send({ email: 'reset.user@aurashot.in' });
+    expect(reqReset.status).toBe(200);
+    expect(reqReset.body.maskedEmail).toBe('re********@aurashot.in');
+    expect(reqReset.body.token).toBeUndefined();
+    expect(reqReset.body.resetUrl).toBeUndefined();
+    expect(smtp.sentEmails.length).toBe(1);
+
+    const unfoldedRaw = smtp.sentEmails[0].raw.replace(/=\r?\n/g, '').replace(/=3D/g, '=');
+    const tokenMatch = unfoldedRaw.match(/\/reset-password\?token=([a-zA-Z0-9_]+)/);
+    expect(tokenMatch).toBeTruthy();
+    const rawToken = decodeURIComponent(tokenMatch[1]);
+    expect(JSON.stringify(reqReset.body)).not.toContain(rawToken);
+
+    const storedTokenDoc = await PasswordResetToken.findOne({ email: 'reset.user@aurashot.in' });
+    expect(storedTokenDoc).toBeTruthy();
+    expect(storedTokenDoc.tokenHash).not.toBe(rawToken);
+
+    // Validate token endpoint -> 200
+    const validateOk = await request(app)
+      .get('/api/auth/reset-password/validate')
+      .query({ token: rawToken });
+    expect(validateOk.status).toBe(200);
+    expect(validateOk.body.valid).toBe(true);
+
+    // Mismatched confirmPassword -> 400
+    const mismatchRes = await request(app).post('/api/auth/reset-password').send({
+      token: rawToken,
+      password: 'NewPass@456',
+      confirmPassword: 'Different@456',
+    });
+    expect(mismatchRes.status).toBe(400);
+
+    // Successful password reset -> 200
+    const resetOk = await request(app).post('/api/auth/reset-password').send({
+      token: rawToken,
+      password: 'NewPass@456',
+      confirmPassword: 'NewPass@456',
+    });
+    expect(resetOk.status).toBe(200);
+
+    // Old password fails; new password succeeds
+    const oldLogin = await request(app).post('/api/auth/login').send({
+      email: 'reset.user@aurashot.in',
+      password: 'OldPass@123',
+    });
+    expect(oldLogin.status).toBe(401);
+
+    const newLogin = await request(app).post('/api/auth/login').send({
+      email: 'reset.user@aurashot.in',
+      password: 'NewPass@456',
+    });
+    expect(newLogin.status).toBe(200);
+    expect(newLogin.body.token).toBeTruthy();
+
+    // Single-use enforcement: reusing token returns 410
+    const reuseValidate = await request(app)
+      .get('/api/auth/reset-password/validate')
+      .query({ token: rawToken });
+    expect(reuseValidate.status).toBe(410);
+
+    const reuseSubmit = await request(app).post('/api/auth/reset-password').send({
+      token: rawToken,
+      password: 'AnotherPass@789',
+      confirmPassword: 'AnotherPass@789',
+    });
+    expect(reuseSubmit.status).toBe(410);
+
+    // Expired reset link -> 410
+    const reqSecond = await request(app)
+      .post('/api/auth/forgot-password')
+      .send({ email: 'reset.user@aurashot.in' });
+    expect(reqSecond.status).toBe(200);
+    const unfolded2 = smtp.sentEmails[1].raw.replace(/=\r?\n/g, '').replace(/=3D/g, '=');
+    const rawToken2 = decodeURIComponent(
+      unfolded2.match(/\/reset-password\?token=([a-zA-Z0-9_]+)/)[1]
+    );
+    await PasswordResetToken.updateOne(
+      { email: 'reset.user@aurashot.in', usedAt: null },
+      { $set: { expiresAt: new Date(Date.now() - 1000) } }
+    );
+    const expiredRes = await request(app)
+      .get('/api/auth/reset-password/validate')
+      .query({ token: rawToken2 });
+    expect(expiredRes.status).toBe(410);
+  });
+
+  it('supports Email OTP and Mobile SMS OTP password recovery without account enumeration', async () => {
+    // User with email + Indian mobile, and an SMS-only user with NO email address
+    await User.create({
+      name: 'Dual Recovery User',
+      email: 'dual.recovery@aurashot.in',
+      phone: '+919876511223',
+      role: 'guest',
+      passwordHash: await User.hashPassword('Initial@123'),
+    });
+
+    await User.create({
+      name: 'SMS Only User',
+      phone: '+919876544556',
+      role: 'guest',
+      passwordHash: '',
+    });
+
+    // 1. Unregistered email & unregistered mobile must return same 201 generic shape and NEVER send OTP
+    const unknownEmailReq = await request(app).post('/api/auth/forgot-password/request-otp').send({
+      channel: 'email',
+      email: 'unregistered@aurashot.in',
+    });
+    expect(unknownEmailReq.status).toBe(201);
+    expect(unknownEmailReq.body.purpose).toBe('password_reset');
+    expect(unknownEmailReq.body.challengeId).toBeTruthy();
+    expect(unknownEmailReq.body.otp).toBeUndefined();
+    expect(smtp.sentEmails.length).toBe(0);
+
+    const unknownSmsReq = await request(app).post('/api/auth/forgot-password/request-otp').send({
+      channel: 'sms',
+      phone: '9876599999',
+      countryCode: '+91',
+    });
+    expect(unknownSmsReq.status).toBe(201);
+    expect(unknownSmsReq.body.purpose).toBe('password_reset');
+    expect(unknownSmsReq.body.challengeId).toBeTruthy();
+    expect(sms.sentSms.length).toBe(0);
+
+    // 2. Email OTP password recovery flow (request -> resend cooldown -> resend -> verify -> reset -> login)
+    const emailReq = await request(app).post('/api/auth/forgot-password/request-otp').send({
+      channel: 'email',
+      email: 'dual.recovery@aurashot.in',
+    });
+    expect(emailReq.status).toBe(201);
+    expect(emailReq.body.purpose).toBe('password_reset');
+    expect(smtp.sentEmails.length).toBe(1);
+
+    // Resend within 60s blocked with 429
+    const earlyEmailResend = await request(app).post('/api/auth/forgot-password/resend-otp').send({
+      challengeId: emailReq.body.challengeId,
+    });
+    expect(earlyEmailResend.status).toBe(429);
+
+    await OtpChallenge.updateOne(
+      { challengeId: emailReq.body.challengeId },
+      { $set: { resendAvailableAt: new Date(Date.now() - 1000) } }
+    );
+    const emailResend = await request(app).post('/api/auth/forgot-password/resend-otp').send({
+      challengeId: emailReq.body.challengeId,
+    });
+    expect(emailResend.status).toBe(200);
+    expect(emailResend.body.purpose).toBe('password_reset');
+    expect(smtp.sentEmails.length).toBe(2);
+
+    const latestEmailOtp = smtp.sentEmails[1].otp;
+    const emailVerify = await request(app).post('/api/auth/forgot-password/verify-otp').send({
+      challengeId: emailResend.body.challengeId,
+      otp: latestEmailOtp,
+    });
+    expect(emailVerify.status).toBe(200);
+    expect(emailVerify.body.resetToken).toBeTruthy();
+
+    const emailReset = await request(app).post('/api/auth/reset-password').send({
+      token: emailVerify.body.resetToken,
+      password: 'EmailRecovered@999',
+      confirmPassword: 'EmailRecovered@999',
+    });
+    expect(emailReset.status).toBe(200);
+
+    const loginAfterEmailReset = await request(app).post('/api/auth/login').send({
+      email: 'dual.recovery@aurashot.in',
+      password: 'EmailRecovered@999',
+    });
+    expect(loginAfterEmailReset.status).toBe(200);
+
+    // 3. Mobile SMS OTP password recovery for SMS-only user (no email on account) + 5-attempt lockout & expiry
+    const smsReq = await request(app).post('/api/auth/forgot-password/request-otp').send({
+      channel: 'sms',
+      phone: '9876544556',
+      countryCode: '+91',
+    });
+    expect(smsReq.status).toBe(201);
+    expect(smsReq.body.channel).toBe('sms');
+    expect(sms.sentSms.length).toBe(1);
+    expect(sms.sentSms[0].provider).toBe('fast2sms');
+
+    const smsVerify = await request(app).post('/api/auth/forgot-password/verify-otp').send({
+      challengeId: smsReq.body.challengeId,
+      otp: sms.sentSms[0].otp,
+    });
+    expect(smsVerify.status).toBe(200);
+    expect(smsVerify.body.resetToken).toBeTruthy();
+
+    const smsReset = await request(app).post('/api/auth/reset-password').send({
+      token: smsVerify.body.resetToken,
+      password: 'SmsSetPass@777',
+      confirmPassword: 'SmsSetPass@777',
+    });
+    expect(smsReset.status).toBe(200);
+
+    const smsUserLogin = await request(app).post('/api/auth/login').send({
+      email: '+919876544556',
+      password: 'SmsSetPass@777',
+    });
+    expect(smsUserLogin.status).toBe(200);
+    expect(smsUserLogin.body.user.phone).toBe('+919876544556');
+
+    // Attempt lockout after 5 wrong OTPs on password recovery (works identically on unregistered target too)
+    const wrongOtp = '123456';
+    for (let i = 1; i <= 5; i += 1) {
+      const attempt = await request(app).post('/api/auth/forgot-password/verify-otp').send({
+        challengeId: unknownSmsReq.body.challengeId,
+        otp: wrongOtp,
+      });
+      expect(attempt.status).toBe(i < 5 ? 400 : 429);
+    }
+
+    // 5-minute OTP expiry -> 410
+    await OtpChallenge.updateOne(
+      { challengeId: unknownEmailReq.body.challengeId },
+      { $set: { expiresAt: new Date(Date.now() - 1000) } }
+    );
+    const expiredOtpRes = await request(app).post('/api/auth/forgot-password/verify-otp').send({
+      challengeId: unknownEmailReq.body.challengeId,
+      otp: '123456',
+    });
+    expect(expiredOtpRes.status).toBe(410);
+  });
 });

@@ -19,14 +19,23 @@ import {
   MessageCircle,
   Lock,
   Smartphone,
+  UserCheck,
+  KeyRound,
+  Globe,
+  Briefcase,
+  CheckCircle2,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { api, resolveMediaUrl, createSocketConnection, formatBytes } from '../api/client';
+import { api, resolveMediaUrl, createSocketConnection, formatBytes, getApiErrorMessage } from '../api/client';
+import { useAuth } from '../context/AuthContext';
+import { normalizeImageUpload } from '../utils/mediaHelpers';
 import QrPosterModal from '../components/QrPosterModal';
 import DslrAgentPanel from '../components/DslrAgentPanel';
 import ConnectMobileCameraPanel from '../components/ConnectMobileCameraPanel';
 
 export default function PhotographerDashboard() {
+  const { user, updateProfile, updateProfilePhoto, changePasswordAndRefresh } = useAuth();
+  const [studioSection, setStudioSection] = useState('events'); // 'events' | 'profile'
   const [events, setEvents] = useState([]);
   const [selectedEvent, setSelectedEvent] = useState(null);
   const [photos, setPhotos] = useState([]);
@@ -61,6 +70,90 @@ export default function PhotographerDashboard() {
   // Edit settings state
   const [editSettings, setEditSettings] = useState(null);
   const [savingSettings, setSavingSettings] = useState(false);
+
+  // Photographer Profile, Portfolio & Password state
+  const [profileForm, setProfileForm] = useState({
+    name: '',
+    email: '',
+    phone: '',
+    studioName: '',
+    location: '',
+    experience: '',
+    portfolioUrl: '',
+    bio: '',
+  });
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [pwdForm, setPwdForm] = useState({
+    currentPassword: '',
+    newPassword: '',
+    confirmPassword: '',
+  });
+  const [savingPwd, setSavingPwd] = useState(false);
+
+  useEffect(() => {
+    if (user) {
+      setProfileForm({
+        name: user.name || '',
+        email: user.email || '',
+        phone: user.phone || '',
+        studioName: user.studioName || '',
+        location: user.location || '',
+        experience: user.experience || '',
+        portfolioUrl: user.portfolioUrl || '',
+        bio: user.bio || '',
+      });
+    }
+  }, [user]);
+
+  const handleSaveProfile = async (e) => {
+    e.preventDefault();
+    try {
+      setSavingProfile(true);
+      await updateProfile(profileForm);
+      toast.success('Profile & portfolio details saved');
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Failed to update profile'));
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handleAvatarUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      setUploadingAvatar(true);
+      await updateProfilePhoto(file);
+      toast.success('Profile photo updated');
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Could not upload profile photo'));
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
+
+  const handleChangePassword = async (e) => {
+    e.preventDefault();
+    if (pwdForm.newPassword.length < 6) {
+      toast.error('New password must be at least 6 characters.');
+      return;
+    }
+    if (pwdForm.newPassword !== pwdForm.confirmPassword) {
+      toast.error('New password and confirmation do not match.');
+      return;
+    }
+    try {
+      setSavingPwd(true);
+      await changePasswordAndRefresh(pwdForm);
+      setPwdForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+      toast.success('Password updated successfully');
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Failed to change password'));
+    } finally {
+      setSavingPwd(false);
+    }
+  };
 
   const loadEvents = useCallback(async () => {
     try {
@@ -140,7 +233,10 @@ export default function PhotographerDashboard() {
       setCreating(true);
       const fd = new FormData();
       Object.entries(form).forEach(([k, v]) => fd.append(k, String(v)));
-      if (coverFile) fd.append('cover', coverFile);
+      if (coverFile) {
+        const normalizedCover = await normalizeImageUpload(coverFile, { maxDimension: 2048, quality: 0.9 });
+        fd.append('cover', normalizedCover || coverFile);
+      }
 
       const res = await api.post('/events', fd);
       const created = res.data.event;
@@ -174,15 +270,17 @@ export default function PhotographerDashboard() {
 
   const handleManualUpload = async (fileList) => {
     if (!selectedEvent || !fileList?.length) return;
-    const fd = new FormData();
-    Array.from(fileList)
-      .slice(0, 20)
-      .forEach((f) => fd.append('photos', f));
-    fd.append('album', uploadAlbum || 'Highlights');
-
     try {
       setUploading(true);
       setUploadProgress(0);
+      const rawFiles = Array.from(fileList).slice(0, 20);
+      const normalizedFiles = await Promise.all(
+        rawFiles.map((f) => normalizeImageUpload(f, { maxDimension: 3072, quality: 0.9 }))
+      );
+      const fd = new FormData();
+      normalizedFiles.forEach((f, idx) => fd.append('photos', f || rawFiles[idx]));
+      fd.append('album', uploadAlbum || 'Highlights');
+
       const res = await api.post(`/events/${selectedEvent._id}/photos`, fd, {
         onUploadProgress: (evt) => {
           if (evt.total) setUploadProgress(Math.round((evt.loaded / evt.total) * 100));
@@ -270,20 +368,53 @@ export default function PhotographerDashboard() {
       {/* Header & KPIs */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#C9A24D]">
-            Photographer Studio
-          </p>
-          <h1 className="font-display text-3xl font-bold text-[#141413]">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#C9A24D]">
+              Photographer Studio
+            </p>
+            {user?.photographerId && (
+              <span className="rounded-full bg-[#141413] px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#E6CC8F]">
+                ID: {user.photographerId}
+              </span>
+            )}
+            <span
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
+                user?.isActive !== false
+                  ? 'bg-emerald-50 text-emerald-800'
+                  : 'bg-red-50 text-red-700'
+              }`}
+            >
+              <CheckCircle2 className="h-3 w-3" />
+              {user?.isActive !== false ? 'Active' : 'Deactivated'}
+            </span>
+          </div>
+          <h1 className="mt-1 font-display text-3xl font-bold text-[#141413]">
             Events, Galleries & DSLR Tether
           </h1>
         </div>
-        <button
-          onClick={() => setShowCreateModal(true)}
-          className="inline-flex items-center gap-2 rounded-2xl bg-[#141413] px-5 py-3 text-sm font-bold text-white shadow-md transition hover:bg-[#2A2926]"
-        >
-          <Plus className="h-4 w-4 text-[#C9A24D]" />
-          Create Event
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() =>
+              setStudioSection((s) => (s === 'events' ? 'profile' : 'events'))
+            }
+            className={`inline-flex items-center gap-2 rounded-2xl border px-4 py-3 text-xs font-bold transition ${
+              studioSection === 'profile'
+                ? 'border-[#141413] bg-[#C9A24D]/20 text-[#141413]'
+                : 'border-[#141413]/15 bg-white text-[#141413] hover:border-[#C9A24D]'
+            }`}
+          >
+            <UserCheck className="h-4 w-4 text-[#C9A24D]" />
+            {studioSection === 'profile' ? 'Back to Events Studio' : 'Profile, Portfolio & Password'}
+          </button>
+          <button
+            onClick={() => setShowCreateModal(true)}
+            className="inline-flex items-center gap-2 rounded-2xl bg-[#141413] px-5 py-3 text-sm font-bold text-white shadow-md transition hover:bg-[#2A2926]"
+          >
+            <Plus className="h-4 w-4 text-[#C9A24D]" />
+            Create Event
+          </button>
+        </div>
       </div>
 
       <div className="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -306,6 +437,223 @@ export default function PhotographerDashboard() {
         ))}
       </div>
 
+      {studioSection === 'profile' ? (
+        <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-12">
+          {/* Left: Profile Overview & Account Status + Password */}
+          <div className="space-y-6 lg:col-span-5">
+            <div className="rounded-3xl border border-[#141413]/10 bg-white p-6 shadow-sm">
+              <div className="flex items-center gap-4">
+                <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-[#141413]/10 bg-[#FAF8F5]">
+                  {user?.profilePhotoUrl ? (
+                    <img
+                      src={resolveMediaUrl(user.profilePhotoUrl)}
+                      alt={user.name}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <Camera className="h-7 w-7 text-[#C9A24D]" />
+                  )}
+                </div>
+                <div>
+                  <h2 className="font-display text-2xl font-bold text-[#141413]">{user?.name}</h2>
+                  <p className="text-xs font-semibold text-[#9A7424]">
+                    {user?.studioName || 'AuraShot Studio'}
+                  </p>
+                  {user?.photographerId && (
+                    <p className="mt-1 font-mono text-xs font-bold text-[#141413]">
+                      ID: {user.photographerId}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#141413]/10 pt-4">
+                <div className="text-xs">
+                  <span className="font-semibold text-[#6D6A64]">Account Status:</span>{' '}
+                  <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 font-bold text-emerald-800">
+                    {user?.isActive !== false ? 'Active' : 'Deactivated'} • {user?.approvalStatus || 'approved'}
+                  </span>
+                </div>
+                <label className="cursor-pointer rounded-xl border border-[#141413]/15 bg-[#FAF8F5] px-3 py-1.5 text-xs font-semibold text-[#141413] hover:border-[#C9A24D]">
+                  {uploadingAvatar ? 'Uploading...' : 'Update Photo'}
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={handleAvatarUpload}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+            </div>
+
+            <form
+              onSubmit={handleChangePassword}
+              className="rounded-3xl border border-[#141413]/10 bg-white p-6 shadow-sm space-y-4"
+            >
+              <h3 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-[#141413]">
+                <KeyRound className="h-4 w-4 text-[#C9A24D]" />
+                Change Account Password
+              </h3>
+              <div>
+                <label className="mb-1 block text-xs font-semibold">Current Password</label>
+                <input
+                  type="password"
+                  required
+                  value={pwdForm.currentPassword}
+                  onChange={(e) => setPwdForm({ ...pwdForm, currentPassword: e.target.value })}
+                  className="w-full rounded-xl border border-[#141413]/15 bg-[#FAF8F5] px-3.5 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold">New Password</label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={pwdForm.newPassword}
+                  onChange={(e) => setPwdForm({ ...pwdForm, newPassword: e.target.value })}
+                  className="w-full rounded-xl border border-[#141413]/15 bg-[#FAF8F5] px-3.5 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold">Confirm New Password</label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={pwdForm.confirmPassword}
+                  onChange={(e) => setPwdForm({ ...pwdForm, confirmPassword: e.target.value })}
+                  className="w-full rounded-xl border border-[#141413]/15 bg-[#FAF8F5] px-3.5 py-2 text-sm"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={savingPwd}
+                className="w-full rounded-xl bg-[#141413] py-2.5 text-xs font-bold text-white hover:bg-[#2A2926] disabled:opacity-60"
+              >
+                {savingPwd ? 'Updating...' : 'Update Password'}
+              </button>
+            </form>
+          </div>
+
+          {/* Right: Portfolio & Photography Details */}
+          <form
+            onSubmit={handleSaveProfile}
+            className="rounded-3xl border border-[#141413]/10 bg-white p-6 shadow-sm space-y-4 lg:col-span-7"
+          >
+            <h3 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-[#141413]">
+              <Briefcase className="h-4 w-4 text-[#C9A24D]" />
+              Manage Portfolio & Studio Details
+            </h3>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-semibold">Full Name</label>
+                <input
+                  type="text"
+                  required
+                  value={profileForm.name}
+                  onChange={(e) => setProfileForm({ ...profileForm, name: e.target.value })}
+                  className="w-full rounded-xl border border-[#141413]/15 bg-[#FAF8F5] px-3.5 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold">Studio Name</label>
+                <input
+                  type="text"
+                  value={profileForm.studioName}
+                  onChange={(e) => setProfileForm({ ...profileForm, studioName: e.target.value })}
+                  className="w-full rounded-xl border border-[#141413]/15 bg-[#FAF8F5] px-3.5 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold">Email Address</label>
+                <input
+                  type="email"
+                  value={profileForm.email}
+                  onChange={(e) => setProfileForm({ ...profileForm, email: e.target.value })}
+                  className="w-full rounded-xl border border-[#141413]/15 bg-[#FAF8F5] px-3.5 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold">Mobile Number</label>
+                <input
+                  type="tel"
+                  value={profileForm.phone}
+                  onChange={(e) => setProfileForm({ ...profileForm, phone: e.target.value })}
+                  placeholder="+919876543210"
+                  className="w-full rounded-xl border border-[#141413]/15 bg-[#FAF8F5] px-3.5 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold">Studio Location</label>
+                <input
+                  type="text"
+                  value={profileForm.location}
+                  onChange={(e) => setProfileForm({ ...profileForm, location: e.target.value })}
+                  placeholder="Jaipur, India"
+                  className="w-full rounded-xl border border-[#141413]/15 bg-[#FAF8F5] px-3.5 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold">Photography Experience</label>
+                <input
+                  type="text"
+                  value={profileForm.experience}
+                  onChange={(e) => setProfileForm({ ...profileForm, experience: e.target.value })}
+                  placeholder="8 years — Luxury Weddings & Events"
+                  className="w-full rounded-xl border border-[#141413]/15 bg-[#FAF8F5] px-3.5 py-2 text-sm"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-semibold">Portfolio Website URL</label>
+              <div className="relative">
+                <Globe className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[#C9A24D]" />
+                <input
+                  type="url"
+                  value={profileForm.portfolioUrl}
+                  onChange={(e) => setProfileForm({ ...profileForm, portfolioUrl: e.target.value })}
+                  placeholder="https://yourstudio.com/portfolio"
+                  className="w-full rounded-xl border border-[#141413]/15 bg-[#FAF8F5] py-2 pl-9 pr-3.5 text-sm"
+                />
+              </div>
+              {profileForm.portfolioUrl && (
+                <a
+                  href={profileForm.portfolioUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-[#9A7424] hover:underline"
+                >
+                  Open Portfolio Link
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+              )}
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-semibold">Photography Bio & Specialties</label>
+              <textarea
+                rows={4}
+                value={profileForm.bio}
+                onChange={(e) => setProfileForm({ ...profileForm, bio: e.target.value })}
+                placeholder="Share your camera gear, signature lighting style, and event specialties..."
+                className="w-full rounded-xl border border-[#141413]/15 bg-[#FAF8F5] px-3.5 py-2 text-sm"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={savingProfile}
+              className="rounded-xl bg-[#141413] px-6 py-2.5 text-xs font-bold text-white hover:bg-[#2A2926] disabled:opacity-60"
+            >
+              {savingProfile ? 'Saving Details...' : 'Save Profile & Portfolio Details'}
+            </button>
+          </form>
+        </div>
+      ) : (
+        <>
       {/* Main Split Workspace */}
       <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Left Sidebar: Events List */}
@@ -487,7 +835,7 @@ export default function PhotographerDashboard() {
                       <input
                         type="file"
                         multiple
-                        accept="image/jpeg,image/png,image/webp"
+                        accept="image/*"
                         disabled={uploading}
                         onChange={(e) => handleManualUpload(e.target.files)}
                         className="hidden"
@@ -524,7 +872,7 @@ export default function PhotographerDashboard() {
                             </span>
                           )}
                         </div>
-                        <div className="absolute right-2 top-2 flex gap-1 opacity-0 transition group-hover:opacity-100">
+                        <div className="absolute right-2 top-2 flex gap-1 opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100">
                           <button
                             onClick={() => handleToggleFeatured(p)}
                             className={`rounded-lg p-1.5 backdrop-blur-sm ${
@@ -738,6 +1086,7 @@ export default function PhotographerDashboard() {
                     <option value="reception">Reception</option>
                     <option value="birthday">Birthday</option>
                     <option value="family">Family Function</option>
+                    <option value="portraits">Portraits</option>
                     <option value="college">College Event</option>
                     <option value="corporate">Corporate</option>
                     <option value="other">Other</option>
@@ -808,9 +1157,9 @@ export default function PhotographerDashboard() {
                 <label className="mb-1 block text-xs font-semibold">Event Cover Image</label>
                 <input
                   type="file"
-                  accept="image/jpeg,image/png,image/webp"
+                  accept="image/*"
                   onChange={(e) => setCoverFile(e.target.files?.[0] || null)}
-                  className="text-xs file:mr-3 file:rounded-xl file:border-0 file:bg-stone file:px-3 file:py-2 file:text-xs file:font-semibold"
+                  className="max-w-full text-xs file:mr-3 file:rounded-xl file:border-0 file:bg-stone file:px-3 file:py-2 file:text-xs file:font-semibold"
                 />
               </div>
 
@@ -828,6 +1177,8 @@ export default function PhotographerDashboard() {
 
       {/* QR Poster Modal */}
       {qrEventId && <QrPosterModal eventId={qrEventId} onClose={() => setQrEventId(null)} />}
+        </>
+      )}
     </div>
   );
 }

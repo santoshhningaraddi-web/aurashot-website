@@ -122,17 +122,15 @@ describe('AuraShot Platform End-to-End API & Security Suite', () => {
     expect(res.body.status).toBe('ok');
   });
 
-  it('registers photographer and two guests, enforces role boundaries', async () => {
-    const pRes = await registerViaEmailOtp({
+  it('registers guests only and enforces role boundaries', async () => {
+    const badPhoto = await registerViaEmailOtp({
       name: 'Riya Kapoor',
       email: 'riya@studio.in',
       password: 'Password123',
       role: 'photographer',
       studioName: 'Lumiere Studio',
     });
-    expect(pRes.status).toBe(201);
-    expect(pRes.body.user.role).toBe('photographer');
-    photographerToken = pRes.body.token;
+    expect(badPhoto.status).toBe(400);
 
     // Attempting to self-register as admin must be rejected by zod enum
     const badAdmin = await registerViaEmailOtp({
@@ -142,6 +140,9 @@ describe('AuraShot Platform End-to-End API & Security Suite', () => {
       role: 'admin',
     });
     expect(badAdmin.status).toBe(400);
+
+    // Reuse seeded admin token to exercise event-studio endpoints
+    photographerToken = adminToken;
 
     const gA = await registerViaEmailOtp({
       name: 'Guest One',
@@ -461,5 +462,56 @@ describe('AuraShot Platform End-to-End API & Security Suite', () => {
     );
     expect(galleryRes.status).toBe(200);
     expect(galleryRes.body.photos.length).toBe(2);
+  });
+
+  it('supports portraits category and authenticated Guest Dashboard permissions', async () => {
+    const portraitEventRes = await request(app)
+      .post('/api/events')
+      .set('Authorization', `Bearer ${photographerToken}`)
+      .send({
+        title: 'Editorial Portraits Session',
+        category: 'portraits',
+        date: '2026-12-20',
+        location: 'Studio One, Mumbai',
+        accessMode: 'public_link',
+      });
+    expect(portraitEventRes.status).toBe(201);
+    expect(portraitEventRes.body.event.category).toBe('portraits');
+
+    // Unauthenticated access rejected
+    const unauth = await request(app).get('/api/events/guest/dashboard');
+    expect(unauth.status).toBe(401);
+
+    // Guest A matched profile is strictly isolated from Guest B, and PIN event secrets stay hidden
+    const guestAUser = await User.findOne({ email: 'guest1@test.in' });
+    await GuestFaceProfile.create({
+      eventId: publicEvent._id,
+      userId: guestAUser._id,
+      consentGiven: true,
+      consentGivenAt: new Date(),
+      descriptor: new Array(128).fill(0.1),
+      matchedPhotoIds: [uploadedPhotoId],
+      matchScores: [{ photoId: uploadedPhotoId, distance: 0.05, similarity: 0.95 }],
+      lastMatchedAt: new Date(),
+    });
+
+    const dashA = await request(app)
+      .get('/api/events/guest/dashboard')
+      .set('Authorization', `Bearer ${guestAToken}`);
+    expect(dashA.status).toBe(200);
+    expect(dashA.body.matchedCollections.length).toBe(1);
+    expect(dashA.body.matchedCollections[0].photos[0]._id).toBe(uploadedPhotoId);
+
+    const pinSummary = dashA.body.events.find((e) => e._id === pinEvent._id);
+    expect(pinSummary).toBeTruthy();
+    expect(pinSummary.qrToken).toBeUndefined();
+    expect(pinSummary.accessPin).toBeUndefined();
+    expect(pinSummary.previewPhotos).toEqual([]);
+
+    const dashB = await request(app)
+      .get('/api/events/guest/dashboard')
+      .set('Authorization', `Bearer ${guestBToken}`);
+    expect(dashB.status).toBe(200);
+    expect(dashB.body.matchedCollections.length).toBe(0);
   });
 });

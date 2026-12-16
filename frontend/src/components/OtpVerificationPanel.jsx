@@ -165,7 +165,7 @@ export default function OtpVerificationPanel({
           <label className="mb-2 block text-center text-xs font-semibold uppercase tracking-wider text-[#6D6A64]">
             6-Digit Verification Code
           </label>
-          <div className="flex justify-center gap-1.5 sm:gap-2.5" onPaste={handlePaste}>
+          <div className="mx-auto grid max-w-[290px] grid-cols-6 gap-1.5 sm:max-w-sm sm:gap-2.5" onPaste={handlePaste}>
             {digits.map((digit, idx) => (
               <input
                 key={idx}
@@ -182,7 +182,7 @@ export default function OtpVerificationPanel({
                 onKeyDown={(e) => handleKeyDown(idx, e)}
                 aria-label={`OTP digit ${idx + 1}`}
                 className={`${
-                  compact ? 'h-11 w-9 text-base sm:h-12 sm:w-10' : 'h-12 w-10 text-lg sm:h-14 sm:w-12'
+                  compact ? 'h-11 w-full text-base sm:h-12' : 'h-12 w-full text-lg sm:h-14'
                 } rounded-xl border border-[#141413]/20 bg-[#FAF8F5] text-center font-mono font-bold text-[#141413] outline-none transition focus:border-[#C9A24D] focus:bg-white focus:ring-2 focus:ring-[#C9A24D]/25`}
               />
             ))}

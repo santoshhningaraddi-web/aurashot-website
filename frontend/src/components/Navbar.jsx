@@ -45,12 +45,43 @@ export default function Navbar() {
             <ScanFace className="h-4 w-4 text-[#C9A24D]" />
             Find My Photos
           </Link>
-          {user && (user.role === 'photographer' || user.role === 'admin') && (
-            <Link to="/studio" className={`${navLinkClass('/studio')} flex items-center gap-1.5`}>
-              <LayoutDashboard className="h-4 w-4" />
-              Photographer Studio
+          {user && user.role === 'guest' && (
+            <Link to="/dashboard" className={`${navLinkClass('/dashboard')} flex items-center gap-1.5`}>
+              <LayoutDashboard className="h-4 w-4 text-[#C9A24D]" />
+              My Dashboard
             </Link>
           )}
+          {user && user.role === 'photographer' && user.mustChangePassword && (
+            <Link
+              to="/photographer/change-password"
+              className={`${navLinkClass('/photographer/change-password')} flex items-center gap-1.5`}
+            >
+              <LayoutDashboard className="h-4 w-4 text-[#C9A24D]" />
+              Set Password
+            </Link>
+          )}
+          {user &&
+            user.role === 'photographer' &&
+            !user.mustChangePassword &&
+            user.approvalStatus !== 'approved' && (
+              <Link
+                to="/photographer/status"
+                className={`${navLinkClass('/photographer/status')} flex items-center gap-1.5`}
+              >
+                <LayoutDashboard className="h-4 w-4 text-[#C9A24D]" />
+                Application Status
+              </Link>
+            )}
+          {user &&
+            (user.role === 'admin' ||
+              (user.role === 'photographer' &&
+                !user.mustChangePassword &&
+                user.approvalStatus === 'approved')) && (
+              <Link to="/studio" className={`${navLinkClass('/studio')} flex items-center gap-1.5`}>
+                <LayoutDashboard className="h-4 w-4" />
+                Photographer Studio
+              </Link>
+            )}
           {user && user.role === 'admin' && (
             <Link to="/admin" className={`${navLinkClass('/admin')} flex items-center gap-1.5`}>
               <Shield className="h-4 w-4" />
@@ -83,10 +114,22 @@ export default function Navbar() {
               </button>
             </div>
           ) : (
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2">
+              <Link
+                to="/photographer/login"
+                className="rounded-xl px-3 py-2 text-xs font-semibold text-[#141413]/80 transition hover:bg-[#141413]/5 hover:text-[#141413]"
+              >
+                Photographer
+              </Link>
+              <Link
+                to="/admin/login"
+                className="rounded-xl px-3 py-2 text-xs font-semibold text-[#141413]/80 transition hover:bg-[#141413]/5 hover:text-[#141413]"
+              >
+                Admin
+              </Link>
               <Link
                 to="/auth"
-                className="rounded-xl px-4 py-2 text-sm font-semibold text-[#141413] transition hover:bg-[#141413]/5"
+                className="rounded-xl px-3.5 py-2 text-sm font-semibold text-[#141413] transition hover:bg-[#141413]/5"
               >
                 Sign In
               </Link>
@@ -119,11 +162,41 @@ export default function Navbar() {
             <Link to="/face-scanner" onClick={() => setOpen(false)} className={navLinkClass('/face-scanner')}>
               Find My Photos (AI Scanner)
             </Link>
-            {user && (user.role === 'photographer' || user.role === 'admin') && (
-              <Link to="/studio" onClick={() => setOpen(false)} className={navLinkClass('/studio')}>
-                Photographer Studio
+            {user && user.role === 'guest' && (
+              <Link to="/dashboard" onClick={() => setOpen(false)} className={navLinkClass('/dashboard')}>
+                My Guest Dashboard
               </Link>
             )}
+            {user && user.role === 'photographer' && user.mustChangePassword && (
+              <Link
+                to="/photographer/change-password"
+                onClick={() => setOpen(false)}
+                className={navLinkClass('/photographer/change-password')}
+              >
+                Set Password
+              </Link>
+            )}
+            {user &&
+              user.role === 'photographer' &&
+              !user.mustChangePassword &&
+              user.approvalStatus !== 'approved' && (
+                <Link
+                  to="/photographer/status"
+                  onClick={() => setOpen(false)}
+                  className={navLinkClass('/photographer/status')}
+                >
+                  Application Status
+                </Link>
+              )}
+            {user &&
+              (user.role === 'admin' ||
+                (user.role === 'photographer' &&
+                  !user.mustChangePassword &&
+                  user.approvalStatus === 'approved')) && (
+                <Link to="/studio" onClick={() => setOpen(false)} className={navLinkClass('/studio')}>
+                  Photographer Studio
+                </Link>
+              )}
             {user && user.role === 'admin' && (
               <Link to="/admin" onClick={() => setOpen(false)} className={navLinkClass('/admin')}>
                 Admin Console
@@ -142,13 +215,31 @@ export default function Navbar() {
                 Sign Out ({user.name})
               </button>
             ) : (
-              <Link
-                to="/auth"
-                onClick={() => setOpen(false)}
-                className="mt-2 rounded-xl bg-[#141413] px-4 py-2.5 text-center text-sm font-semibold text-white"
-              >
-                Sign In / Register
-              </Link>
+              <div className="mt-2 flex flex-col gap-2">
+                <Link
+                  to="/auth"
+                  onClick={() => setOpen(false)}
+                  className="rounded-xl bg-[#141413] px-4 py-2.5 text-center text-sm font-semibold text-white"
+                >
+                  Guest Sign In / Register
+                </Link>
+                <div className="grid grid-cols-2 gap-2">
+                  <Link
+                    to="/photographer/login"
+                    onClick={() => setOpen(false)}
+                    className="rounded-xl border border-[#141413]/15 bg-white px-3 py-2 text-center text-xs font-semibold text-[#141413]"
+                  >
+                    Photographer Portal
+                  </Link>
+                  <Link
+                    to="/admin/login"
+                    onClick={() => setOpen(false)}
+                    className="rounded-xl border border-[#141413]/15 bg-white px-3 py-2 text-center text-xs font-semibold text-[#141413]"
+                  >
+                    Admin Login
+                  </Link>
+                </div>
+              </div>
             )}
           </div>
         </div>

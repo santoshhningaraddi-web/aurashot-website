@@ -1,7 +1,12 @@
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
-export default function ProtectedRoute({ children, roles }) {
+export default function ProtectedRoute({
+  children,
+  roles,
+  requireApprovedPhotographer = false,
+  allowPasswordChangePending = false,
+}) {
   const { user, loading } = useAuth();
   const location = useLocation();
 
@@ -14,11 +19,33 @@ export default function ProtectedRoute({ children, roles }) {
   }
 
   if (!user) {
-    return <Navigate to="/auth" state={{ from: location }} replace />;
+    const loginPath = location.pathname.startsWith('/admin')
+      ? '/admin/login'
+      : location.pathname.startsWith('/studio') || location.pathname.startsWith('/photographer')
+      ? '/photographer/login'
+      : '/auth';
+    return <Navigate to={loginPath} state={{ from: location }} replace />;
   }
 
   if (roles && !roles.includes(user.role)) {
     return <Navigate to="/" replace />;
+  }
+
+  if (
+    user.role === 'photographer' &&
+    user.mustChangePassword &&
+    !allowPasswordChangePending
+  ) {
+    return <Navigate to="/photographer/change-password" replace />;
+  }
+
+  if (
+    requireApprovedPhotographer &&
+    user.role === 'photographer' &&
+    user.approvalStatus &&
+    user.approvalStatus !== 'approved'
+  ) {
+    return <Navigate to="/photographer/status" replace />;
   }
 
   return children;

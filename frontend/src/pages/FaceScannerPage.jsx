@@ -28,6 +28,7 @@ import PhotoLightbox from '../components/PhotoLightbox';
 import OtpVerificationPanel from '../components/OtpVerificationPanel';
 import PhoneCountryInput from '../components/PhoneCountryInput';
 import { normalizeMobileInput } from '../utils/phone';
+import { triggerBlobDownload } from '../utils/mediaHelpers';
 import {
   ensureFaceDetectorLoaded,
   detectFacesInElement,
@@ -972,12 +973,7 @@ export default function FaceScannerPage() {
           params: qrKey ? { k: qrKey } : {},
         }
       );
-      const url = URL.createObjectURL(res.data);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${event.slug}-my-photos.zip`;
-      a.click();
-      URL.revokeObjectURL(url);
+      triggerBlobDownload(res.data, `${event.slug}-my-photos.zip`);
       toast.success(`Downloaded ${selectedIds.size} photos`);
     } catch (err) {
       toast.error(err.response?.data?.error || 'ZIP download failed');

@@ -7,6 +7,7 @@ import { Event } from '../models/Event.js';
 import { Photo } from '../models/Photo.js';
 import { AgentDevice } from '../models/AgentDevice.js';
 import { ActivityLog } from '../models/ActivityLog.js';
+import { env } from '../config/env.js';
 import { connectDB, disconnectDB } from '../config/db.js';
 import { getStorageProvider } from '../services/storage/index.js';
 import { generateRandomToken, sha256Hex } from './tokens.js';
@@ -54,32 +55,29 @@ async function createSampleImageBuffer({ width = 1200, height = 800, bg, title, 
 }
 
 export async function ensureDemoSeed() {
-  const existingAdmin = await User.findOne({ email: 'admin@aurashot.in' });
-  if (existingAdmin) return;
+  await User.syncIndexes();
+  const [existingEvents, existingGuest] = await Promise.all([
+    Event.countDocuments(),
+    User.findOne({ email: 'guest@aurashot.in' }).select('_id'),
+  ]);
+  if (existingEvents > 0 || existingGuest) return;
 
   console.log('[Seed] Creating initial demo users, events, photos, and DSLR agent...');
   const storage = getStorageProvider();
 
-  const [adminHash, photoHash, guestHash] = await Promise.all([
-    User.hashPassword('Admin@1234'),
+  const [photoHash, guestHash] = await Promise.all([
     User.hashPassword('Photo@1234'),
     User.hashPassword('Guest@1234'),
   ]);
 
-  const [admin, photographer1, photographer2, guest1] = await User.create([
-    {
-      name: 'Vikram Mehta',
-      email: 'admin@aurashot.in',
-      passwordHash: adminHash,
-      role: 'admin',
-      studioName: 'AuraShot HQ',
-      emailVerified: true,
-    },
+  const seedDocs = [
     {
       name: 'Riya Kapoor',
       email: 'photographer@aurashot.in',
       passwordHash: photoHash,
       role: 'photographer',
+      photographerId: 'PHOTO-RIYA01',
+      mustChangePassword: false,
       studioName: 'Lumiere Royal Studios',
       phone: '+919820144510',
       emailVerified: true,
@@ -90,6 +88,8 @@ export async function ensureDemoSeed() {
       email: 'arjun@aurashot.in',
       passwordHash: photoHash,
       role: 'photographer',
+      photographerId: 'PHOTO-ARJN02',
+      mustChangePassword: false,
       studioName: 'Candid Frames Co.',
       emailVerified: true,
     },
@@ -98,9 +98,16 @@ export async function ensureDemoSeed() {
       email: 'guest@aurashot.in',
       passwordHash: guestHash,
       role: 'guest',
+      phone: '+919820111222',
       emailVerified: true,
+      phoneVerified: true,
     },
-  ]);
+  ];
+
+  const createdUsers = await User.create(seedDocs);
+  const photographer1 = createdUsers.find((u) => u.email === 'photographer@aurashot.in');
+  const photographer2 = createdUsers.find((u) => u.email === 'arjun@aurashot.in');
+  const guest1 = createdUsers.find((u) => u.email === 'guest@aurashot.in');
 
   const eventDefs = [
     {
@@ -295,10 +302,7 @@ export async function ensureDemoSeed() {
     },
   ]);
 
-  console.log('[Seed] Demo data ready! Accounts:');
-  console.log('  Admin:        admin@aurashot.in / Admin@1234');
-  console.log('  Photographer: photographer@aurashot.in / Photo@1234');
-  console.log('  Guest:        guest@aurashot.in / Guest@1234');
+  console.log('[Seed] Demo data ready! Guest demo: guest@aurashot.in / Guest@1234');
 }
 
 // Run standalone if called directly

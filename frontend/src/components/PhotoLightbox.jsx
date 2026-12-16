@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import {
   X,
   ChevronLeft,
@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { api, resolveMediaUrl } from '../api/client';
+import { downloadRemoteMedia } from '../utils/mediaHelpers';
 
 export default function PhotoLightbox({
   photos,
@@ -25,6 +26,7 @@ export default function PhotoLightbox({
   const [zoomed, setZoomed] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [copied, setCopied] = useState(false);
+  const touchStartXRef = useRef(null);
 
   const photo = photos?.[activeIndex];
 
@@ -75,8 +77,8 @@ export default function PhotoLightbox({
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-[#0C0C0B]/95 text-white backdrop-blur-md">
       {/* Top Bar */}
-      <div className="flex items-center justify-between border-b border-white/10 px-4 py-3 sm:px-6">
-        <div className="min-w-0">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-3 py-3 sm:px-6">
+        <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold">{photo.originalName}</p>
           <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-white/60">
             <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-[#E6CC8F]">
@@ -101,7 +103,7 @@ export default function PhotoLightbox({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           <button
             onClick={() => setZoomed((z) => !z)}
             className="rounded-xl bg-white/10 p-2 text-white/80 transition hover:bg-white/20 hover:text-white"
@@ -129,14 +131,19 @@ export default function PhotoLightbox({
           </button>
 
           {allowDownload && (
-            <a
-              href={resolveMediaUrl(photo.downloadUrl)}
-              download={photo.originalName}
+            <button
+              type="button"
+              onClick={() =>
+                downloadRemoteMedia(
+                  resolveMediaUrl(photo.downloadUrl),
+                  photo.originalName || 'aurashot-photo.jpg'
+                )
+              }
               className="inline-flex items-center gap-1.5 rounded-xl bg-[#C9A24D] px-3.5 py-2 text-xs font-semibold text-[#141413] transition hover:bg-[#E6CC8F]"
             >
               <Download className="h-4 w-4" />
               <span className="hidden sm:inline">Download</span>
-            </a>
+            </button>
           )}
 
           <button
@@ -150,7 +157,21 @@ export default function PhotoLightbox({
       </div>
 
       {/* Image Viewport */}
-      <div className="relative flex flex-1 items-center justify-center overflow-auto p-4 sm:p-8">
+      <div
+        className="relative flex flex-1 items-center justify-center overflow-auto p-3 sm:p-8"
+        onTouchStart={(e) => {
+          if (!zoomed && e.touches?.length === 1) {
+            touchStartXRef.current = e.touches[0].clientX;
+          }
+        }}
+        onTouchEnd={(e) => {
+          if (zoomed || touchStartXRef.current === null || !e.changedTouches?.length) return;
+          const deltaX = e.changedTouches[0].clientX - touchStartXRef.current;
+          touchStartXRef.current = null;
+          if (deltaX > 50 && activeIndex > 0) onNavigate(activeIndex - 1);
+          else if (deltaX < -50 && activeIndex < photos.length - 1) onNavigate(activeIndex + 1);
+        }}
+      >
         {activeIndex > 0 && (
           <button
             onClick={() => onNavigate(activeIndex - 1)}

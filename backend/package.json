@@ -9,7 +9,7 @@
     "dev:watch": "node --watch-path=src src/server.js",
     "dev:memory": "cross-env USE_MEMORY_DB=true node src/server.js",
     "seed": "node src/utils/seed.js",
-    "test": "vitest run"
+    "test": "vitest run --no-file-parallelism"
   },
   "dependencies": {
     "archiver": "^7.0.1",

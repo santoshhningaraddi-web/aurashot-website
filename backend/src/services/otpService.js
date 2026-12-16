@@ -272,6 +272,27 @@ export function getOtpDeliveryStatus() {
   };
 }
 
+function createSmtpTransporter(settings) {
+  return nodemailer.createTransport({
+    host: settings.host,
+    port: settings.port,
+    secure: settings.secure,
+    ...(settings.user && settings.pass
+      ? {
+          auth: {
+            user: settings.user,
+            pass: settings.pass,
+          },
+        }
+      : {}),
+    ...(!settings.secure && !settings.isLoopback ? { requireTLS: true } : {}),
+    ...(settings.isLoopback ? { tls: { rejectUnauthorized: false } } : {}),
+    connectionTimeout: 15000,
+    greetingTimeout: 15000,
+    socketTimeout: 20000,
+  });
+}
+
 export async function sendEmailOtp({
   to,
   otp,
@@ -302,24 +323,7 @@ export async function sendEmailOtp({
     );
   }
 
-  const transporter = nodemailer.createTransport({
-    host: settings.host,
-    port: settings.port,
-    secure: settings.secure,
-    ...(settings.user && settings.pass
-      ? {
-          auth: {
-            user: settings.user,
-            pass: settings.pass,
-          },
-        }
-      : {}),
-    ...(!settings.secure && !settings.isLoopback ? { requireTLS: true } : {}),
-    ...(settings.isLoopback ? { tls: { rejectUnauthorized: false } } : {}),
-    connectionTimeout: 15000,
-    greetingTimeout: 15000,
-    socketTimeout: 20000,
-  });
+  const transporter = createSmtpTransporter(settings);
 
   const safeName = String(name || 'Guest').trim();
   const textBody = [
@@ -608,4 +612,82 @@ export async function dispatchOtp({
     return sendSmsOtp({ toMobile: phone, otp, purpose, expiryMinutes });
   }
   throw new Error('Unsupported OTP channel');
+}
+
+export async function sendPasswordResetEmail({
+  to,
+  name,
+  resetUrl,
+  expiryMinutes = 15,
+}) {
+  const policy = getRuntimeOtpPolicy();
+  const settings = getEmailSettings();
+  const shouldUseSmtp =
+    settings.smtpConfigured && (settings.provider === 'smtp' || settings.isLoopback);
+
+  if (!shouldUseSmtp) {
+    if (policy.mode === 'self_managed' || settings.provider === 'self_managed') {
+      if (policy.isProduction || !policy.devConsoleAllowed) {
+        throw createServiceError(
+          'No live email delivery provider is configured. Configure SMTP credentials before sending password reset emails in production.',
+          503
+        );
+      }
+
+      console.log('');
+      console.log('============================================================');
+      console.log('[DEV ONLY][SELF-MANAGED PASSWORD RESET]');
+      console.log(`  Email   : ${to}`);
+      console.log(`  Link    : ${resetUrl}`);
+      console.log(`  Expires : ${expiryMinutes} minutes`);
+      console.log('============================================================');
+      console.log('');
+
+      return { deliveryMode: 'self_managed_dev' };
+    }
+    throw createServiceError(
+      'Email delivery provider is not configured. Enable self-managed dev mode in development or configure SMTP credentials.',
+      503
+    );
+  }
+
+  const transporter = createSmtpTransporter(settings);
+  const safeName = String(name || 'Guest').trim();
+  const textBody = [
+    `Hello ${safeName},`,
+    '',
+    'We received a request to reset your AuraShot account password.',
+    `Open the secure link below within ${expiryMinutes} minutes to set a new password:`,
+    resetUrl,
+    '',
+    'If you did not request a password reset, you can safely ignore this email.',
+    '',
+    '— AuraShot Smart Event Photo Delivery',
+  ].join('\n');
+
+  const htmlBody = `
+    <div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;padding:28px;background:#FAF8F5;border:1px solid #E5DFD3;border-radius:16px;color:#141413;">
+      <p style="margin:0 0 8px;font-size:12px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#A37F33;">AuraShot Account Security</p>
+      <h2 style="margin:0 0 14px;font-size:22px;">Reset Your Password</h2>
+      <p style="margin:0 0 18px;font-size:14px;line-height:1.6;">Hello ${safeName}, click the button below to choose a new password for your AuraShot account:</p>
+      <div style="margin:22px 0;text-align:center;">
+        <a href="${resetUrl}" style="display:inline-block;padding:13px 26px;background:#141413;color:#E6CC8F;text-decoration:none;border-radius:12px;font-size:14px;font-weight:700;">Reset Password</a>
+      </div>
+      <p style="margin:0 0 10px;font-size:12px;color:#6D6A64;word-break:break-all;">Or copy and paste this link: <a href="${resetUrl}" style="color:#A37F33;">${resetUrl}</a></p>
+      <p style="margin:0;font-size:12px;color:#6D6A64;">This link expires in <strong>${expiryMinutes} minutes</strong> and can only be used once. If you did not request this, please ignore this email.</p>
+    </div>
+  `;
+
+  try {
+    await transporter.sendMail({
+      from: settings.from,
+      to,
+      subject: 'Reset your AuraShot password',
+      text: textBody,
+      html: htmlBody,
+    });
+    return { deliveryMode: 'smtp' };
+  } catch (err) {
+    throw mapSmtpError(err, settings);
+  }
 }

@@ -2,16 +2,447 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --aura-black: #090908;
+  --aura-obsidian: #141413;
+  --aura-charcoal: #252421;
+  --aura-ivory: #faf8f5;
+  --aura-white: #ffffff;
+  --aura-stone: #f3efe7;
+  --aura-gold: #c9a24d;
+  --aura-gold-light: #e6cc8f;
+  --aura-gold-deep: #9e7a28;
+  --aura-muted: #6d6a64;
+  --aura-border: rgba(20, 20, 19, 0.1);
+  --aura-border-gold: rgba(201, 162, 77, 0.38);
+  --aura-shadow-sm: 0 4px 14px -4px rgba(9, 9, 8, 0.16);
+  --aura-shadow-md: 0 14px 34px -10px rgba(9, 9, 8, 0.28);
+  --aura-shadow-lg: 0 24px 54px -14px rgba(0, 0, 0, 0.45);
+  --aura-shadow-gold: 0 10px 28px -8px rgba(201, 162, 77, 0.44);
+  --aura-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 @layer base {
-  body {
-    font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
-    background-color: #faf8f5;
-    color: #141413;
+  html {
+    overflow-x: clip;
+    scroll-behavior: smooth;
+    background-color: var(--aura-black);
+    -webkit-text-size-adjust: 100%;
   }
 
-  h1, h2, .font-display {
-    font-family: 'Playfair Display', Georgia, serif;
+  body {
+    position: relative;
+    min-height: 100dvh;
+    font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+    background-color: var(--aura-black);
+    color: var(--aura-obsidian);
+    overflow-x: clip;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-tap-highlight-color: transparent;
   }
+
+  /* Layer 1: Full-Screen 3D-Rendered DSLR Camera & Floating Glass Photos Backdrop */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background-color: var(--aura-black);
+    background-image: url('/images/bg-camera.webp');
+    background-repeat: no-repeat;
+    background-size: cover;
+    background-position: center 44%;
+    filter: brightness(0.96) contrast(1.07) saturate(1.08);
+    animation: cameraDepthFloat 24s ease-in-out infinite;
+    will-change: transform;
+  }
+
+  /* Layer 2: Subtle dark cinematic atmosphere & warm gold sheen so all text stays crisp and readable */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background:
+      radial-gradient(circle at 26% 36%, rgba(201, 162, 77, 0.14), transparent 52%),
+      radial-gradient(circle at 80% 68%, rgba(201, 162, 77, 0.1), transparent 55%),
+      linear-gradient(
+        180deg,
+        rgba(9, 9, 8, 0.34) 0%,
+        rgba(12, 11, 10, 0.28) 45%,
+        rgba(9, 9, 8, 0.58) 100%
+      );
+  }
+
+  #root {
+    position: relative;
+    z-index: 1;
+    perspective: 1400px;
+  }
+
+  @media (max-width: 1023px) {
+    body::before {
+      background-position: 34% 44%;
+    }
+  }
+
+  @media (max-width: 767px) {
+    input,
+    select,
+    textarea {
+      font-size: 16px;
+    }
+  }
+
+  ::selection {
+    background-color: rgba(201, 162, 77, 0.28);
+    color: var(--aura-obsidian);
+  }
+
+  h1,
+  h2,
+  .font-display {
+    font-family: 'Playfair Display', Georgia, serif;
+    letter-spacing: -0.015em;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  input:not([type='checkbox']):not([type='radio']):not([type='file']):not([class*='bg-transparent']),
+  select:not([class*='bg-transparent']),
+  textarea:not([class*='bg-transparent']) {
+    transition:
+      border-color 0.2s var(--aura-ease),
+      box-shadow 0.2s var(--aura-ease),
+      background-color 0.2s var(--aura-ease);
+  }
+
+  input:not([type='checkbox']):not([type='radio']):not([type='file']):not([class*='bg-transparent']):focus,
+  select:not([class*='bg-transparent']):focus,
+  textarea:not([class*='bg-transparent']):focus {
+    border-color: var(--aura-gold);
+    box-shadow: 0 0 0 3px rgba(201, 162, 77, 0.2);
+    background-color: var(--aura-white);
+  }
+
+  button,
+  a {
+    transition:
+      color 0.2s var(--aura-ease),
+      background-color 0.2s var(--aura-ease),
+      border-color 0.2s var(--aura-ease),
+      box-shadow 0.22s var(--aura-ease),
+      transform 0.18s var(--aura-ease),
+      opacity 0.2s var(--aura-ease);
+  }
+
+  button:focus-visible,
+  a:focus-visible {
+    outline: 2px solid var(--aura-gold);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  /* Sticky Navigation Bar */
+  header.sticky {
+    background-color: rgba(250, 248, 245, 0.93);
+    border-bottom: 1px solid rgba(201, 162, 77, 0.28);
+    box-shadow: 0 6px 26px -8px rgba(0, 0, 0, 0.28);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+  }
+
+  header.sticky nav a {
+    position: relative;
+    padding-block: 0.25rem;
+  }
+
+  header.sticky nav a::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -2px;
+    height: 1.5px;
+    border-radius: 9999px;
+    background: linear-gradient(90deg, transparent, var(--aura-gold), transparent);
+    transform: scaleX(0);
+    transition: transform 0.25s var(--aura-ease);
+  }
+
+  header.sticky nav a:hover::after {
+    transform: scaleX(1);
+  }
+
+  /* Luxury Frosted 3D Surface Cards (strict exact token match `[class~='bg-white']` so translucent dark-card `bg-white/10` stays transparent) */
+  div[class~='rounded-3xl'][class~='bg-white'],
+  form[class~='rounded-3xl'][class~='bg-white'] {
+    background-color: rgba(255, 255, 255, 0.95);
+    border-color: rgba(201, 162, 77, 0.28);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    transform-style: preserve-3d;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.92),
+      inset 0 -3px 0 rgba(201, 162, 77, 0.22),
+      0 28px 60px -16px rgba(0, 0, 0, 0.62),
+      0 10px 24px -8px rgba(201, 162, 77, 0.16);
+    transition:
+      transform 0.3s var(--aura-ease),
+      box-shadow 0.3s var(--aura-ease),
+      border-color 0.3s var(--aura-ease);
+  }
+
+  div[class~='max-w-md'][class~='rounded-3xl'][class~='bg-white'],
+  form[class~='max-w-md'][class~='rounded-3xl'][class~='bg-white'] {
+    position: relative;
+    border-top: 3px solid var(--aura-gold);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.96),
+      inset 0 -4px 0 rgba(201, 162, 77, 0.28),
+      0 34px 72px -18px rgba(0, 0, 0, 0.75),
+      0 0 36px -10px rgba(201, 162, 77, 0.26);
+  }
+
+  div[class~='rounded-2xl'][class~='bg-white'] {
+    background-color: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    transform-style: preserve-3d;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.9),
+      inset 0 -2px 0 rgba(20, 20, 19, 0.08),
+      0 14px 32px -10px rgba(9, 9, 8, 0.32);
+    transition:
+      transform 0.26s var(--aura-ease),
+      box-shadow 0.26s var(--aura-ease),
+      border-color 0.26s var(--aura-ease);
+  }
+
+  div[class~='rounded-2xl'][class~='bg-white']:hover {
+    border-color: rgba(201, 162, 77, 0.52);
+    transform: perspective(900px) translateY(-4px) rotateX(1.5deg);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.96),
+      inset 0 -3px 0 rgba(201, 162, 77, 0.35),
+      0 24px 48px -14px rgba(0, 0, 0, 0.55),
+      0 8px 22px -6px rgba(201, 162, 77, 0.25);
+  }
+
+  /* 3D Showcase & Hero Pipeline Containers */
+  section[class*='max-w-7xl'] div[class~='rounded-3xl'][class~='bg-[#141413]'],
+  section[class*='bg-[#121110]'] div[class*='rounded-3xl'] {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.16),
+      inset 0 -3px 0 rgba(201, 162, 77, 0.25),
+      0 32px 68px -16px rgba(0, 0, 0, 0.72);
+  }
+
+  /* Ensure headings inside white cards always keep sharp dark contrast, while dark sections stay crisp ivory */
+  [class~='bg-white'] h1,
+  [class~='bg-white'] h2,
+  [class~='bg-white'] h3 {
+    color: var(--aura-obsidian);
+    text-shadow: none;
+  }
+
+  section[class*='bg-[#121110]'] h1,
+  section[class*='bg-[#121110]'] h2,
+  section[class*='bg-[#141413]'] h1,
+  section[class*='bg-[#141413]'] h2 {
+    color: var(--aura-ivory);
+  }
+
+  /* 3D Raised Tactile Solid Obsidian & Gold Buttons (exact token match avoids matching `hover:bg-[#141413]/5` ghost links) */
+  button[class~='bg-[#141413]']:not(:disabled),
+  a[class~='bg-[#141413]'] {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.18),
+      0 4px 0 #050504,
+      0 10px 22px -6px rgba(0, 0, 0, 0.5);
+  }
+
+  button[class~='bg-[#141413]']:not(:disabled):hover,
+  a[class~='bg-[#141413]']:hover {
+    transform: translateY(-2px);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.24),
+      0 6px 0 #050504,
+      0 16px 30px -8px rgba(0, 0, 0, 0.65);
+  }
+
+  button[class~='bg-[#141413]']:not(:disabled):active,
+  a[class~='bg-[#141413]']:active {
+    transform: translateY(2px);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.14),
+      0 1px 0 #050504,
+      0 4px 10px -4px rgba(0, 0, 0, 0.45);
+  }
+
+  button[class~='bg-[#C9A24D]']:not(:disabled),
+  a[class~='bg-[#C9A24D]'] {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.55),
+      0 4px 0 #8a691f,
+      0 10px 24px -6px rgba(201, 162, 77, 0.42);
+  }
+
+  button[class~='bg-[#C9A24D]']:not(:disabled):hover,
+  a[class~='bg-[#C9A24D]']:hover {
+    transform: translateY(-2px);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.65),
+      0 6px 0 #8a691f,
+      0 16px 32px -8px rgba(201, 162, 77, 0.56);
+  }
+
+  button[class~='bg-[#C9A24D]']:not(:disabled):active,
+  a[class~='bg-[#C9A24D]']:active {
+    transform: translateY(2px);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.45),
+      0 1px 0 #8a691f,
+      0 6px 14px -4px rgba(201, 162, 77, 0.35);
+  }
+
+  button:not(:disabled):active {
+    transform: scale(0.985);
+  }
+
+  /* Admin & Studio Tables */
+  table thead th {
+    font-size: 0.6875rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--aura-muted);
+    padding-bottom: 0.75rem;
+  }
+
+  table tbody tr {
+    transition: background-color 0.16s var(--aura-ease);
+  }
+
+  table tbody tr:hover {
+    background-color: rgba(201, 162, 77, 0.06);
+  }
+
+  /* Editorial Footer & Dark Contrast Bands */
+  footer {
+    background-color: rgba(9, 9, 8, 0.88);
+    color: var(--aura-ivory);
+    border-top: 1px solid rgba(201, 162, 77, 0.3);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+
+  /* 3D Perspective Photo Gallery & Masonry Elevation */
+  .masonry-item {
+    break-inside: avoid;
+    margin-bottom: 1rem;
+    transform-style: preserve-3d;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.7),
+      inset 0 -2px 0 rgba(201, 162, 77, 0.25),
+      0 18px 36px -12px rgba(0, 0, 0, 0.55);
+    transition:
+      transform 0.32s var(--aura-ease),
+      box-shadow 0.32s var(--aura-ease),
+      border-color 0.32s var(--aura-ease);
+  }
+
+  .masonry-item:hover {
+    transform: perspective(900px) translateY(-6px) rotateX(2deg) rotateY(-1.5deg);
+    border-color: rgba(201, 162, 77, 0.65);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.85),
+      inset 0 -3px 0 rgba(201, 162, 77, 0.45),
+      0 28px 56px -14px rgba(0, 0, 0, 0.72),
+      0 10px 26px -6px rgba(201, 162, 77, 0.3);
+  }
+}
+
+/* Transparent Outer Page Shells So Full-Screen DSLR Background Remains Visible */
+#root > div.min-h-screen,
+#root > div > div.min-h-screen.bg-\[\#FAF8F5\] {
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+/* Luminous Ivory & Gold Headings ONLY on direct unboxed headers/sections outside white cards */
+#root > div > div.mx-auto.max-w-7xl > div:first-child:not([class~='bg-white']) h1,
+#root > div > div.mx-auto.max-w-7xl > section > div > div > h2,
+#root > div > div > section.mx-auto.max-w-7xl > div > div > h2,
+aside h2,
+div.lg\:col-span-4 > h2[class*='text-[#6D6A64]'] {
+  color: var(--aura-ivory);
+  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.88);
+}
+
+#root > div > div.mx-auto.max-w-7xl > div:first-child:not([class~='bg-white']) p[class*='text-[#6D6A64]'],
+#root > div > div.mx-auto.max-w-7xl > section > div > div > p[class*='text-[#6D6A64]'],
+#root > div > div > section.mx-auto.max-w-7xl > div > div > p[class*='text-[#6D6A64]'],
+#root > div > div > section.mx-auto.max-w-7xl > p[class*='text-[#6D6A64]'] {
+  color: rgba(250, 248, 245, 0.84);
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.82);
+}
+
+#root > div > div.mx-auto.max-w-7xl > div:first-child:not([class~='bg-white']) p[class*='text-[#C9A24D]'],
+#root > div > div.mx-auto.max-w-7xl > section > div > a,
+#root > div > div.mx-auto.max-w-7xl > section > div > div > p[class*='text-[#C9A24D]'],
+#root > div > div > section.mx-auto.max-w-7xl > div > a,
+#root > div > div > section.mx-auto.max-w-7xl > div > div > p[class*='text-[#C9A24D]'] {
+  color: var(--aura-gold-light);
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.85);
+}
+
+#root > div > div.mx-auto.max-w-7xl > section > div > a:hover,
+#root > div > div > section.mx-auto.max-w-7xl > div > a:hover {
+  color: var(--aura-gold);
+}
+
+/* Active Studio toggle pill over dark backdrop */
+#root > div > div.mx-auto.max-w-7xl > div:first-child button[class*='bg-[#C9A24D]/20'] {
+  background-color: var(--aura-gold-light);
+  color: var(--aura-obsidian);
+}
+
+/* Semi-translucent cinema overlay for dark Hero & Portfolio bands so background DSLR & captured shot harmonize */
+#root > div > div > section.bg-\[\#121110\] > img[src*='hero-wedding'],
+#root > div > div > section.bg-\[\#141413\] {
+  background-color: rgba(12, 11, 10, 0.78);
+  backdrop-filter: blur(4px);
+}
+
+/* Custom Subtle Gold/Obsidian Scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--aura-black);
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(201, 162, 77, 0.42);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--aura-gold);
+}
+
+.pb-safe {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
 }
 
 .masonry-grid {
@@ -22,6 +453,11 @@
 @media (min-width: 640px) {
   .masonry-grid {
     column-count: 2;
+    column-gap: 1.25rem;
+  }
+
+  .masonry-item {
+    margin-bottom: 1.25rem;
   }
 }
 
@@ -35,11 +471,6 @@
   .masonry-grid {
     column-count: 4;
   }
-}
-
-.masonry-item {
-  break-inside: avoid;
-  margin-bottom: 1rem;
 }
 
 @keyframes fadeIn {
@@ -105,7 +536,50 @@
   animation: scanLine 2.4s ease-in-out infinite;
 }
 
+@keyframes cameraDepthFloat {
+  0% {
+    transform: scale(1.02) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: scale(1.06) translate3d(-0.8%, -0.6%, 0);
+  }
+  100% {
+    transform: scale(1.02) translate3d(0, 0, 0);
+  }
+}
+
+@keyframes apertureSpin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-aperture-spin {
+  animation: apertureSpin 18s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  body::before,
+  .animate-fade-in,
+  .animate-ken-burns,
+  .animate-slide-progress,
+  .animate-scan-line,
+  .animate-aperture-spin {
+    animation: none !important;
+  }
+}
+
 @media print {
+  body::before,
+  body::after {
+    display: none !important;
+  }
   .no-print {
     display: none !important;
   }

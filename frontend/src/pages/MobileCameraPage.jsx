@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { api, resolveMediaUrl, createMobileSocketConnection } from '../api/client';
+import { normalizeImageUpload } from '../utils/mediaHelpers';
 
 const STATUS_UI = {
   connected: { label: 'Connected', color: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40' },
@@ -256,12 +257,13 @@ export default function MobileCameraPage() {
     );
   };
 
-  const handleNativeCameraInput = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const handleNativeCameraInput = async (e) => {
+    const rawFile = e.target.files?.[0];
+    if (!rawFile) return;
     stopCamera();
-    setCapturedFile(file);
-    setCapturedPreview(URL.createObjectURL(file));
+    const file = await normalizeImageUpload(rawFile, { maxDimension: 2560, quality: 0.9 });
+    setCapturedFile(file || rawFile);
+    setCapturedPreview(URL.createObjectURL(file || rawFile));
   };
 
   const handleRetake = () => {
@@ -614,7 +616,7 @@ export default function MobileCameraPage() {
                 Live in gallery
               </span>
             </div>
-            <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
               {uploadedSession.map((p) => (
                 <img
                   key={p._id}

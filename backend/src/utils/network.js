@@ -194,3 +194,22 @@ export function resolvePublicClientOrigin(req, explicitOrigin) {
 
   return (envParsed?.origin || envUrl).replace(/\/+$/, '');
 }
+
+export function resolveBrowserClientOrigin(req) {
+  const envUrl = String(env.clientUrl || 'http://localhost:5173')
+    .split(',')[0]
+    .trim()
+    .replace(/\/+$/, '');
+  const envParsed = parseOriginUrl(envUrl);
+
+  if (envParsed && !isLocalHostname(envParsed.hostname)) {
+    return envParsed.origin.replace(/\/+$/, '');
+  }
+
+  const reqOrigin = extractRequestOrigin(req);
+  if (reqOrigin) {
+    return reqOrigin.origin.replace(/\/+$/, '');
+  }
+
+  return (envParsed?.origin || envUrl).replace(/\/+$/, '');
+}

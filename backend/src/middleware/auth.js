@@ -20,6 +20,7 @@ export async function authenticate(req, res, next) {
     }
 
     req.user = user;
+    req.authScope = decoded.scope || 'full';
     next();
   } catch (err) {
     return res.status(401).json({ error: 'Invalid or expired authentication token' });
@@ -51,6 +52,28 @@ export function authorize(...roles) {
     if (!roles.includes(req.user.role)) {
       return res.status(403).json({ error: 'Insufficient permissions for this resource' });
     }
+    if (
+      req.user.role === 'photographer' &&
+      (req.user.mustChangePassword || req.authScope === 'password_change_required')
+    ) {
+      return res.status(403).json({
+        error: 'You must change your temporary password before accessing the dashboard.',
+        mustChangePassword: true,
+      });
+    }
+    if (
+      req.user.role === 'photographer' &&
+      req.user.approvalStatus &&
+      req.user.approvalStatus !== 'approved'
+    ) {
+      return res.status(403).json({
+        error:
+          req.user.approvalStatus === 'rejected'
+            ? 'Your photographer application was rejected by an administrator.'
+            : 'Your photographer account is awaiting administrator approval.',
+        approvalStatus: req.user.approvalStatus,
+      });
+    }
     next();
   };
 }
@@ -75,8 +98,14 @@ export async function authenticateAgent(req, res, next) {
     }
 
     const photographer = await User.findById(agent.photographerId);
-    if (!photographer || !photographer.isActive) {
-      return res.status(403).json({ error: 'Photographer account disabled' });
+    if (
+      !photographer ||
+      !photographer.isActive ||
+      (photographer.role === 'photographer' &&
+        (photographer.mustChangePassword ||
+          (photographer.approvalStatus && photographer.approvalStatus !== 'approved')))
+    ) {
+      return res.status(403).json({ error: 'Photographer account disabled or awaiting approval' });
     }
 
     req.agent = agent;
@@ -111,8 +140,14 @@ export async function authenticateMobileDevice(req, res, next) {
     }
 
     const photographer = await User.findById(device.photographerId);
-    if (!photographer || !photographer.isActive) {
-      return res.status(403).json({ error: 'Photographer account disabled' });
+    if (
+      !photographer ||
+      !photographer.isActive ||
+      (photographer.role === 'photographer' &&
+        (photographer.mustChangePassword ||
+          (photographer.approvalStatus && photographer.approvalStatus !== 'approved')))
+    ) {
+      return res.status(403).json({ error: 'Photographer account disabled or awaiting approval' });
     }
 
     req.mobileDevice = device;

@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { X, Download, Printer, Copy, Check, MessageCircle, Lock, Wifi } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { api } from '../api/client';
+import { triggerBlobDownload } from '../utils/mediaHelpers';
 
 export default function QrPosterModal({ eventId, onClose }) {
   const [qrData, setQrData] = useState(null);
@@ -45,12 +46,10 @@ export default function QrPosterModal({ eventId, onClose }) {
   const handleDownloadSvg = () => {
     if (!qrData?.qrSvg) return;
     const blob = new Blob([qrData.qrSvg], { type: 'image/svg+xml' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${qrData.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-qr.svg`;
-    a.click();
-    URL.revokeObjectURL(url);
+    triggerBlobDownload(
+      blob,
+      `${qrData.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-qr.svg`
+    );
   };
 
   const handleOriginApply = (e) => {
